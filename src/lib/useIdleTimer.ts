@@ -77,7 +77,7 @@ export function useIdleTimer({
 }: {
   timeoutMs: number;
   warnBeforeMs: number;
-  onWarn: () => void;
+  onWarn?: () => void;
   onIdle: () => void;
   enabled?: boolean;
 }): IdleTimerResult {
@@ -87,7 +87,7 @@ export function useIdleTimer({
   const warnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const deadlineRef = useRef<number>(0);
-  const lastActivityAtRef = useRef<number>(Date.now());
+  const lastActivityAtRef = useRef<number>(0);
   // Keep latest callbacks in refs — updated inside effects to avoid stale closures in timers.
   const onWarnRef = useRef(onWarn);
   const onIdleRef = useRef(onIdle);
@@ -115,6 +115,7 @@ export function useIdleTimer({
     // Seed local activity from the shared store so a fresh tab doesn't
     // immediately consider itself idle while another tab is active.
     const now = Date.now();
+    lastActivityAtRef.current = now;
     localActivityRef.current = Math.max(now, readSharedActivity());
     lastBroadcastRef.current = 0;
 
@@ -167,7 +168,7 @@ export function useIdleTimer({
 
       if (elapsed >= timeoutMs - warnBeforeMs) {
         setState("warning");
-        onWarnRef.current();
+        onWarnRef.current?.();
         countdownTimer.current = setInterval(() => {
           setRemainingMs(Math.max(0, deadlineRef.current - Date.now()));
         }, 1000);
@@ -175,7 +176,7 @@ export function useIdleTimer({
         setState("active");
         warnTimer.current = setTimeout(() => {
           setState("warning");
-          onWarnRef.current();
+          onWarnRef.current?.();
           // Tick roughly once per second while warning is visible.
           countdownTimer.current = setInterval(() => {
             setRemainingMs(Math.max(0, deadlineRef.current - Date.now()));
@@ -204,7 +205,7 @@ export function useIdleTimer({
       } else if (elapsed >= timeoutMs - warnBeforeMs) {
         clearTimers();
         setState("warning");
-        onWarnRef.current();
+        onWarnRef.current?.();
         countdownTimer.current = setInterval(() => {
           setRemainingMs(Math.max(0, deadlineRef.current - Date.now()));
         }, 1000);
