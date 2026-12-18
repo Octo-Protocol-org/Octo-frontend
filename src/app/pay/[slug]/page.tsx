@@ -9,8 +9,6 @@ import {
   getPublicPaymentLink,
   createPaymentIntent,
   getPaymentStatus,
-  getPublicSigningInfo,
-  submitPublicPayment,
   usdAmountToStroops,
   isValidEmail,
   type PublicPaymentLink,
@@ -18,16 +16,13 @@ import {
   type PaymentStatus,
 } from "@/lib/payment-links";
 import type { Stroops } from "@/lib/brands";
-import { usdcForNetwork } from "@/lib/network";
 import { network } from "@/lib/network";
-import { buildUnsignedPayment, assertNetworkConsistency } from "@/lib/sdk";
-import { assertSignedMatchesBuilt, signedTxHashOf } from "@/lib/sdk/signedTxCheck";
+import { runFreighterPay } from "@/lib/checkout/freighterPay";
 import { OctoSpinner } from "@/components/OctoSpinner";
 import { PayerPrivacyNotice } from "@/components/checkout/PayerPrivacyNotice";
 import { formatStroops, parseAmount } from "@/lib/amount";
 import { explorerTxUrl } from "@/lib/network";
 import { ApiError, errorMessage } from "@/lib/api";
-import { friendlyResultMessage } from "@/lib/stellar/resultCodes";
 import { isTrustedImageUrl } from "@/lib/isTrustedImageUrl";
 import { validateRedirectUrl } from "@/lib/redirectUrl";
 import { formatCountdownMs } from "@/lib/format";
@@ -554,52 +549,25 @@ export default function PayPage({
     setError(null);
     try {
       const freighter = await import("@stellar/freighter-api");
-      const access = await freighter.requestAccess();
-      if (access.error || !access.address) {
-        throw new Error("Could not connect to Freighter. Is it installed and unlocked?");
-      }
-
-      // Sequence must be the PAYER's own (it's the tx source), not the merchant's.
-      const info = await getPublicSigningInfo(slug, access.address);
-      assertNetworkConsistency(info.network_passphrase);
-      const usdc = usdcForNetwork(info.network_passphrase);
-
-      // Verify Freighter is on the same network before touching the transaction.
-      const networkDetails = await freighter.getNetworkDetails();
-      if (networkDetails.error || networkDetails.networkPassphrase !== info.network_passphrase) {
-        const expected = info.network_passphrase.includes("Public")
-          ? "Stellar Mainnet"
-          : "Stellar Testnet";
-        throw new Error(`Switch Freighter to ${expected} and try again.`);
-      }
-      const unsignedXdr = buildUnsignedPayment(access.address, info, {
-        destination: intent.deposit_address,
-        amount: formatStroops(intent.amount_usdc_stroops),
-        asset: usdc,
-      });
-
-      const signed = await freighter.signTransaction(unsignedXdr, {
-        networkPassphrase: info.network_passphrase,
-        address: access.address,
-      });
-      if (signed.error || !signed.signedTxXdr) {
-        throw new Error("Freighter did not return a signed transaction.");
-      }
-      assertSignedMatchesBuilt(unsignedXdr, signed.signedTxXdr, info.network_passphrase);
+      const result = await runFreighterPay(slug, intent, freighter);
 
       // Keep the signed hash so the payer can look the transaction up themselves.
-      const hash = signedTxHashOf(signed.signedTxXdr, info.network_passphrase);
-      signedTxHashRef.current = hash;
-      setSignedTxHash(hash);
-
-      const result = await submitPublicPayment(slug, signed.signedTxXdr, intent.payment_id);
-      if (result.status === "confirmed") {
-        markConfirmed(intent.payment_id, result.stellar_tx_hash ?? null, safeStroops(intent.amount_usdc_stroops));
+      const txHash = result.signedTxHash ?? null;
+      if (txHash) {
+        signedTxHashRef.current = txHash;
+        setSignedTxHash(txHash);
+      }
+      if (result.outcome === "confirmed") {
+        markConfirmed(intent.payment_id, result.stellarTxHash, safeStroops(intent.amount_usdc_stroops));
         return;
       }
-      throw new Error(
-        friendlyResultMessage(result.detail, "The payment could not be confirmed on-chain."),
-      );
+      if (result.outcome === "pending") {
+        // The transaction may still land — keep the polling loop running.
+        return;
+      }
+      // outcome === "error": reconcile before offering to re-sign.
+      const reconciled = await reconcileAfterSubmitError(intent);
+      if (!reconciled) setError(result.message);
     } catch (err) {
       // A timeout or network error doesn't mean the payment failed — reconcile before re-signing.
       const reconciled = await reconcileAfterSubmitError(intent);
