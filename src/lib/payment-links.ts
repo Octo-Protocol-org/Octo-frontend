@@ -2,7 +2,7 @@
 
 "use client";
 
-import { apiFetch, path } from "./api";
+import { ApiError, apiFetch, path } from "./api";
 import { parseAmount, toApiStroops } from "./amount";
 import type { AuthToken, WalletId, Stroops } from "./brands";
 import { pageQuery, type Paginated, type PageOpts } from "./pagination";
@@ -25,7 +25,93 @@ export type PaymentLink = {
   created_at: string;
   /** Full hosted checkout URL, e.g. `https://app.octo.dev/pay/ab12cd34ef`. */
   url: string;
+  /** ISO time after which checkout refuses payments; null or absent means no expiry. */
+  expires_at?: string | null;
+  /** Confirmed payments allowed before the link closes; null or absent means unlimited. */
+  max_payments?: number | null;
+  /** Confirmed payments so far, counted against `max_payments`. */
+  payment_count?: number;
 };
+
+/** What a payer would see right now; the backend enforces this, the UI only mirrors it. */
+export type LinkAvailability = "active" | "inactive" | "expired" | "used_up";
+
+/** True only for a valid timestamp at or before `now`; an unparseable value is left to the backend. */
+export function isPastExpiry(expiresAt: string | null | undefined, now = Date.now()): boolean {
+  if (!expiresAt) return false;
+  const ms = Date.parse(expiresAt);
+  return Number.isFinite(ms) && ms <= now;
+}
+
+export function linkAvailability(
+  link: Pick<PaymentLink, "active" | "expires_at" | "max_payments" | "payment_count">,
+  now = Date.now(),
+): LinkAvailability {
+  if (!link.active) return "inactive";
+  if (isPastExpiry(link.expires_at, now)) return "expired";
+  if (link.max_payments != null && (link.payment_count ?? 0) >= link.max_payments) return "used_up";
+  return "active";
+}
+
+/** Upper bound on `max_payments`, so a typo cannot produce an absurd limit. */
+export const MAX_PAYMENTS_LIMIT = 1_000_000;
+
+/** Parses the optional "maximum uses" field: blank means unlimited (null). */
+export function parseMaxPayments(input: string): { value: number | null } | { error: string } {
+  const trimmed = input.trim();
+  if (!trimmed) return { value: null };
+  if (!/^\d+$/.test(trimmed)) return { error: "Maximum uses must be a whole number." };
+  const value = Number(trimmed);
+  if (value < 1 || value > MAX_PAYMENTS_LIMIT) {
+    return { error: `Maximum uses must be between 1 and ${MAX_PAYMENTS_LIMIT.toLocaleString("en-US")}.` };
+  }
+  return { value };
+}
+
+/** Parses a `datetime-local` value (local time) into an ISO string: blank means no expiry (null). */
+export function parseExpiry(input: string, now = Date.now()): { value: string | null } | { error: string } {
+  const trimmed = input.trim();
+  if (!trimmed) return { value: null };
+  const ms = new Date(trimmed).getTime();
+  if (!Number.isFinite(ms)) return { error: "Enter a valid expiry date and time." };
+  if (ms <= now) return { error: "The expiry must be in the future." };
+  return { value: new Date(ms).toISOString() };
+}
+
+/** Formats an ISO time as a `datetime-local` value in the viewer's time zone, or "" when absent. */
+export function toDateTimeLocal(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export type PaymentLinkStatusFilter = "all" | "active" | "inactive";
+
+export type PaymentLinkFilters = {
+  status?: PaymentLinkStatusFilter;
+  /** Matched against the link name by the backend. */
+  search?: string;
+};
+
+/** Cap on the search term sent to the API. */
+export const PAYMENT_LINK_SEARCH_MAX = 100;
+
+/** Page query plus `status` and `q` filters; URLSearchParams does the encoding. */
+export function paymentLinkListQuery(opts?: PageOpts & PaymentLinkFilters): string {
+  const params = new URLSearchParams(pageQuery(opts).slice(1));
+  if (opts?.status && opts.status !== "all") params.set("status", opts.status);
+  const search = opts?.search?.trim().slice(0, PAYMENT_LINK_SEARCH_MAX);
+  if (search) params.set("q", search);
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+/** Whether a link belongs in a list filtered by `status`, used after local edits. */
+export function matchesStatusFilter(link: Pick<PaymentLink, "active">, status: PaymentLinkStatusFilter): boolean {
+  return status === "all" || (status === "active") === link.active;
+}
 
 /** First page of payment links up to `limit` rows — name reflects the partial view returned. */
 export async function listRecentPaymentLinks(
@@ -40,14 +126,14 @@ export async function listRecentPaymentLinks(
   return page.data;
 }
 
-/** Paginated payment links, preserving `next_cursor` for page controls. */
+/** Paginated payment links, preserving `next_cursor` for page controls; filters ride on every page. */
 export function listPaymentLinksPage(
   token: AuthToken,
   walletId: WalletId,
-  opts?: PageOpts,
+  opts?: PageOpts & PaymentLinkFilters,
 ): Promise<Paginated<PaymentLink>> {
   return apiFetch<Paginated<PaymentLink>>(
-    path`/v1/wallets/${walletId}/payment-links` + pageQuery(opts),
+    path`/v1/wallets/${walletId}/payment-links` + paymentLinkListQuery(opts),
     { token, signal: opts?.signal },
   );
 }
@@ -86,6 +172,10 @@ export function createPaymentLink(
     imageUrl?: string;
     redirectUrl?: string;
     amountUsdcStroops?: number;
+    /** ISO time; omitted when the link never expires. */
+    expiresAt?: string | null;
+    /** Omitted when the link takes unlimited payments. */
+    maxPayments?: number | null;
   },
 ) {
   return apiFetch<PaymentLink>(path`/v1/wallets/${walletId}/payment-links`, {
@@ -97,6 +187,9 @@ export function createPaymentLink(
       image_url: params.imageUrl || null,
       redirect_url: params.redirectUrl || null,
       amount_usdc_stroops: params.amountUsdcStroops ?? null,
+      // Only sent when set, so a backend without these fields still accepts plain links.
+      ...(params.expiresAt ? { expires_at: params.expiresAt } : {}),
+      ...(params.maxPayments != null ? { max_payments: params.maxPayments } : {}),
     }),
   });
 }
@@ -143,7 +236,14 @@ export type PublicPaymentLink = {
   max_amount_usdc_stroops?: Stroops | null;
   deposit_address: string;
   asset_code: string;
+  /** ISO time after which the link stops accepting payments. Usage counts stay private to the merchant. */
+  expires_at?: string | null;
 };
+
+/** 410 Gone is how the API reports an expired or used-up link (404 means unknown or deactivated). */
+export function isLinkClosedError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 410;
+}
 
 export function getPublicPaymentLink(slug: string) {
   return apiFetch<PublicPaymentLink>(path`/v1/pay/${slug}`);

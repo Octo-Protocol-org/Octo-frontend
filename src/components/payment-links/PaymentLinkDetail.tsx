@@ -7,6 +7,7 @@ import { Modal, CopyField } from "@/components/dashboard/Modal";
 import { formatStroops } from "@/lib/amount";
 import { asAuthToken, asWalletId } from "@/lib/brands";
 import { listPaymentLinkPayments, type PaymentLink, type PaymentLinkPayment } from "@/lib/payment-links";
+import { LinkLimitsSummary } from "./PaymentLinkList";
 import { isTrustedImageUrl } from "@/lib/isTrustedImageUrl";
 import { PayWithOctoSnippet } from "@/components/payment-links/PayWithOctoSnippet";
 import { ExportPaymentLinkPaymentsCsvButton } from "@/components/export/ExportPaymentLinkPaymentsCsvButton";
@@ -79,7 +80,7 @@ export function PaymentLinkDetail({
             ${formatStroops(link.collected_usdc_stroops)}
           </p>
         </div>
-        <CopyField label="Public link" value={paymentLinkUrl(link)} qr />
+        <CopyField label="Public link" value={paymentLinkUrl(link)} qr qrName={link.slug} />
         <PayWithOctoSnippet url={paymentLinkUrl(link)} />
         <div className="grid grid-cols-2 gap-3 text-xs">
           <div className="rounded-lg bg-surface-sunken p-3">
@@ -95,6 +96,7 @@ export function PaymentLinkDetail({
             <p className="mt-1 font-mono text-foreground">
               {link.active ? "Active" : "Inactive"}
             </p>
+            <LinkLimitsSummary link={link} />
           </div>
         </div>
         {link.description && (
