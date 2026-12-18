@@ -7,7 +7,14 @@ import { ActionButton } from "@/components/dashboard/WalletUI";
 import { ALLOWED_IMAGE_HINT, ALLOWED_IMAGE_TYPES, uploadImage, validateImage } from "@/lib/uploads";
 import { validateRedirectUrl } from "@/lib/redirectUrl";
 import { asAuthToken, asWalletId } from "@/lib/brands";
-import { usdAmountToStroops, createPaymentLink, type PaymentLink } from "@/lib/payment-links";
+import {
+  usdAmountToStroops,
+  createPaymentLink,
+  parseExpiry,
+  parseMaxPayments,
+  type PaymentLink,
+} from "@/lib/payment-links";
+import { LinkLimitsFields } from "./LinkLimitsFields";
 
 export function CreatePaymentLinkForm({
   walletId,
@@ -28,6 +35,8 @@ export function CreatePaymentLinkForm({
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [redirectUrl, setRedirectUrl] = useState("");
+  const [expiresAt, setExpiresAt] = useState("");
+  const [maxPayments, setMaxPayments] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
   useEffect(() => () => uploadAbortRef.current?.abort(), []);
@@ -69,6 +78,13 @@ export function CreatePaymentLinkForm({
         setCreating(false);
         return;
       }
+      const expiry = parseExpiry(expiresAt);
+      const limit = parseMaxPayments(maxPayments);
+      if ("error" in expiry || "error" in limit) {
+        setError("error" in expiry ? expiry.error : "error" in limit ? limit.error : null);
+        setCreating(false);
+        return;
+      }
       uploadAbortRef.current = new AbortController();
       const uploadedImageUrl = imageFile
         ? await uploadImage(token, imageFile, { signal: uploadAbortRef.current.signal })
@@ -79,6 +95,8 @@ export function CreatePaymentLinkForm({
         imageUrl: uploadedImageUrl,
         redirectUrl: redirectUrl.trim() || undefined,
         amountUsdcStroops: amountUsdcStroops ?? undefined,
+        expiresAt: expiry.value,
+        maxPayments: limit.value,
       });
       onCreated(link);
     } catch (err) {
@@ -169,6 +187,13 @@ export function CreatePaymentLinkForm({
             Where to send customers after a successful payment.
           </p>
         </div>
+        <LinkLimitsFields
+          idPrefix={formId}
+          expiresAt={expiresAt}
+          onExpiresAtChange={setExpiresAt}
+          maxPayments={maxPayments}
+          onMaxPaymentsChange={setMaxPayments}
+        />
 
         {error && (
           <p className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">

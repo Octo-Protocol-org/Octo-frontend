@@ -2,8 +2,32 @@
 
 import Link from "next/link";
 import { formatStroops } from "@/lib/amount";
-import type { PaymentLink } from "@/lib/payment-links";
+import { isPastExpiry, linkAvailability, type LinkAvailability, type PaymentLink } from "@/lib/payment-links";
 import { RelativeTime } from "@/components/RelativeTime";
+
+const AVAILABILITY: Record<LinkAvailability, { label: string; dot: string; cls: string }> = {
+  active: { label: "Active", dot: "●", cls: "text-success" },
+  inactive: { label: "Inactive", dot: "○", cls: "text-muted" },
+  expired: { label: "Expired", dot: "○", cls: "text-danger" },
+  used_up: { label: "Used up", dot: "○", cls: "text-danger" },
+};
+
+/** Expiry and usage limits under the status, when the link has any. */
+export function LinkLimitsSummary({ link }: { link: PaymentLink }) {
+  const parts: React.ReactNode[] = [];
+  if (link.expires_at) {
+    parts.push(
+      <span key="exp">
+        {isPastExpiry(link.expires_at) ? "Expired" : "Expires"} <RelativeTime date={link.expires_at} />
+      </span>,
+    );
+  }
+  if (link.max_payments != null) {
+    parts.push(<span key="uses">{link.payment_count ?? 0} / {link.max_payments} uses</span>);
+  }
+  if (parts.length === 0) return null;
+  return <span className="mt-0.5 flex flex-col text-[11px] text-muted">{parts}</span>;
+}
 
 function PaymentLinkRow({
   link,
@@ -16,6 +40,7 @@ function PaymentLinkRow({
   onSelect: (link: PaymentLink) => void;
   onToggleActive: (link: PaymentLink) => void;
 }) {
+  const availability = AVAILABILITY[linkAvailability(link)];
   return (
     <tr
       onClick={() => onSelect(link)}
@@ -30,7 +55,10 @@ function PaymentLinkRow({
     >
       <td className="py-3 pr-4 text-foreground">{link.name}</td>
       <td className="py-3 pr-4 text-foreground">{link.amount_usdc_stroops !== null ? `$${formatStroops(link.amount_usdc_stroops)}` : "Flexible"}</td>
-      <td className="py-3 pr-4"><span className={`inline-flex items-center gap-1 text-xs ${link.active ? "text-success" : "text-muted"}`}>{link.active ? "●" : "○"} {link.active ? "Active" : "Inactive"}</span></td>
+      <td className="py-3 pr-4">
+        <span className={`inline-flex items-center gap-1 text-xs ${availability.cls}`}>{availability.dot} {availability.label}</span>
+        <LinkLimitsSummary link={link} />
+      </td>
       <td className="py-3 pr-4 font-medium text-foreground">${formatStroops(link.collected_usdc_stroops)}</td>
       <td className="py-3 pr-4 text-muted"><RelativeTime date={link.created_at} /></td>
       <td className="py-3 text-right">

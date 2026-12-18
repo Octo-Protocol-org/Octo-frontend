@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { QRCodeSVG } from "qrcode.react";
 import { CopyButton } from "@/components/CopyButton";
 import { useFocusTrap } from "@/lib/useFocusTrap";
+import { PaymentLinkQr } from "@/components/qr/PaymentLinkQr";
 
 // Open modals, outermost first. Only the top one handles Escape and traps Tab.
 const modalStack: string[] = [];
@@ -143,16 +143,19 @@ export function ConfirmModal({
   );
 }
 
-/** `qr` shows a "Scan QR" trigger that pops up a scannable code for `value` — opt in per
- * field, since most CopyField uses (tx hashes, issuers) aren't meant to be scanned. */
+/** `qr` shows a "Scan QR" trigger that pops up a scannable, downloadable code for `value` — opt
+ * in per field, since most CopyField uses (tx hashes, issuers) aren't meant to be scanned. */
 export function CopyField({
   label,
   value,
   qr = false,
+  qrName,
 }: {
   label: string;
   value: string;
   qr?: boolean;
+  /** Used in the downloaded QR file name, e.g. the link slug. */
+  qrName?: string;
 }) {
   const [showQr, setShowQr] = useState(false);
 
@@ -181,15 +184,7 @@ export function CopyField({
           onClose={() => setShowQr(false)}
           dismissOnBackdrop
         >
-          <div className="flex flex-col items-center gap-4">
-            {/* Stays white in both themes — QR codes need a light quiet zone to scan reliably. */}
-            <div className="rounded-xl bg-white p-4">
-              <QRCodeSVG value={value} size={220} />
-            </div>
-            <p className="max-w-xs text-center text-xs text-muted">
-              Scan with a phone camera to open this payment link.
-            </p>
-          </div>
+          <PaymentLinkQr value={value} name={qrName} />
         </Modal>
       )}
     </div>

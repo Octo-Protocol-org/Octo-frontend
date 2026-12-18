@@ -20,6 +20,7 @@ import {
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { PageSpinner } from "@/components/OctoSpinner";
 import { ChangePasswordForm } from "@/components/settings/ChangePasswordForm";
+import { NotificationPreferencesForm } from "@/components/settings/NotificationPreferencesForm";
 
 export const dynamic = "force-dynamic";
 
@@ -215,6 +216,7 @@ export default function SettingsPage() {
           </div>
         </div>
       )}
+      {token && <NotificationPreferencesForm token={token} />}
       {token && <ChangePasswordForm token={token} />}
     </DashboardShell>
   );
