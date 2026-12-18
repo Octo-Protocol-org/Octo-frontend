@@ -93,3 +93,4 @@ Never ship a stricter CSP directly to enforcement. Use this procedure:
 - Noise: extensions, devtools, autofill, localhost.
 - Incident: unknown script/style, unexpected `connect-src`/`form-action`/`frame-ancestors` on `/login`, `/dashboard`, `/pay`.
 - Rollout: Report-Only → monitor → enforce → monitor → clean up.
+- Current trial: nonce-based `style-src` via `CSP_STYLE_NONCE_REPORT_ONLY` — see [csp-style-nonce-trial.md](csp-style-nonce-trial.md).

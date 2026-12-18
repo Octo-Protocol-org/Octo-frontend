@@ -533,6 +533,7 @@ export function WithdrawModal({
         walletId={walletId}
         walletAddress={walletAddress}
         allowlistBlocked={allowlistBlocked}
+        allowlistEntries={allowlistEnabled && allowlistState === "ready" ? allowlistEntries : []}
         trustlines={trustlines}
         resigning={state.resigning}
         submitting={submitting}

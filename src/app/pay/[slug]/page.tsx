@@ -24,6 +24,7 @@ import { buildUnsignedPayment, assertNetworkConsistency } from "@/lib/sdk";
 import { assertSignedMatchesBuilt, signedTxHashOf } from "@/lib/sdk/signedTxCheck";
 import { OctoSpinner } from "@/components/OctoSpinner";
 import { PayerPrivacyNotice } from "@/components/checkout/PayerPrivacyNotice";
+import { PaymentReceipt, shortenHash } from "@/components/checkout/PaymentReceipt";
 import { formatStroops, parseAmount } from "@/lib/amount";
 import { explorerTxUrl } from "@/lib/network";
 import { ApiError, errorMessage } from "@/lib/api";
@@ -98,17 +99,6 @@ function buildMerchantReturnUrl(redirectUrl: string, paymentId: string, slugValu
   }
 }
 
-// A Stellar transaction hash is 64 hex characters; anything else is an internal reference.
-function isStellarTxHash(value: string | null | undefined): value is string {
-  return typeof value === "string" && /^[0-9a-fA-F]{64}$/.test(value);
-}
-
-// Shortens a hash for display while keeping the head and tail recognizable.
-function shortenHash(hash: string) {
-  if (hash.length <= 16) return hash;
-  return `${hash.slice(0, 8)}…${hash.slice(-8)}`;
-}
-
 // Reads an API stroop amount (decimal string or legacy number) as a safe integer; null if invalid or unsafe.
 function safeStroops(raw: Stroops | number | null | undefined): number | null {
   if (raw === null || raw === undefined) return null;
@@ -175,6 +165,9 @@ export default function PayPage({
   const [txRef, setTxRef] = useState<string | null>(null);
   // Amount actually confirmed, captured so the receipt survives intent changes.
   const [confirmedAmountStroops, setConfirmedAmountStroops] = useState<number | null>(null);
+  // When and which payment was confirmed, for the receipt.
+  const [confirmedAt, setConfirmedAt] = useState<Date | null>(null);
+  const [confirmedPaymentId, setConfirmedPaymentId] = useState<string | null>(null);
   // Merchant return URL built at confirmation time (null when there is none or it's unsafe).
   const [returnUrl, setReturnUrl] = useState<string | null>(null);
   // Field-level validation flags driving aria-invalid on the checkout inputs.
@@ -273,6 +266,8 @@ export default function PayPage({
       confirmedRef.current = true;
       setTxRef(txReference);
       setConfirmedAmountStroops(amountStroops);
+      setConfirmedAt(new Date());
+      setConfirmedPaymentId(paymentId);
       const url = link?.redirect_url ? buildMerchantReturnUrl(link.redirect_url, paymentId, slug) : null;
       setReturnUrl(url);
       setStep("confirmed");
@@ -409,6 +404,15 @@ export default function PayPage({
       received_usdc_stroops: null,
     });
   }, [intent, step, resolvedStatus, isExpired]);
+
+  // Print/save-as-PDF; holds the merchant redirect so it can't navigate away mid-print.
+  function handleDownloadReceipt() {
+    if (redirectTimerRef.current !== null) {
+      clearTimeout(redirectTimerRef.current);
+      redirectTimerRef.current = null;
+    }
+    window.print();
+  }
 
   async function handleCheckPayment() {
     if (!intent) return;
@@ -643,9 +647,10 @@ export default function PayPage({
     : amountBoundsError;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-white/10 md:grid-cols-2">
-        <div className="flex flex-col justify-between bg-black p-8">
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12 print:block print:min-h-0 print:p-0">
+      <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-white/10 md:grid-cols-2 print:block print:max-w-none print:rounded-none print:border-0">
+        {/* Merchant panel is checkout chrome; a printed receipt is the right panel only. */}
+        <div className="flex flex-col justify-between bg-black p-8 print:hidden">
           <div className="flex items-center justify-between">
             <Logo />
             {/* Badge is only shown on testnet — on mainnet payers must not see a "Testnet" label. */}
@@ -693,7 +698,7 @@ export default function PayPage({
           the merchant's or payer's OS theme. `data-theme="light"` pins the token
           values from globals.css so every colour below resolves to the light palette.
         */}
-        <div data-theme="light" className="bg-background p-8 text-foreground">
+        <div data-theme="light" className="bg-background p-8 text-foreground print:p-0">
           {step === "loading" && (
             <div className="flex h-full items-center justify-center py-12">
               <OctoSpinner size={40} />
@@ -1036,52 +1041,27 @@ export default function PayPage({
                 confirmed on-chain.
               </p>
 
-              <div className="mt-5 w-full rounded-lg border border-border p-4 text-left">
-                <p className="text-xs text-muted">Receipt</p>
-                {confirmedAmountStroops !== null && (
-                  <div className="mt-2 flex items-center justify-between text-sm">
-                    <span className="text-muted">Amount</span>
-                    <span className="font-medium text-foreground">
-                      ${formatStroops(confirmedAmountStroops, 2)}
-                    </span>
-                  </div>
-                )}
-                {link && (
-                  <div className="mt-1 flex items-center justify-between text-sm">
-                    <span className="text-muted">Paid to</span>
-                    <span className="font-medium text-foreground">{link.name}</span>
-                  </div>
-                )}
-                {txRef && (
-                  <div className="mt-1 flex items-center justify-between gap-2 text-sm">
-                    <span className="shrink-0 text-muted">Transaction</span>
-                    <span className="flex min-w-0 items-center gap-1">
-                      <span className="truncate font-mono text-xs text-foreground" title={txRef}>
-                        {shortenHash(txRef)}
-                      </span>
-                      <CopyButton
-                        value={txRef}
-                        className="shrink-0 text-xs text-muted hover:text-foreground"
-                      />
-                    </span>
-                  </div>
-                )}
-                {txRef && isStellarTxHash(txRef) && (
-                  <a
-                    href={explorerTxUrl(txRef) ?? undefined}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-3 inline-block text-xs font-medium text-foreground underline hover:no-underline"
-                  >
-                    View on Stellar Expert ↗
-                  </a>
-                )}
-              </div>
+              <PaymentReceipt
+                amountStroops={confirmedAmountStroops}
+                merchantName={link?.name ?? null}
+                confirmedAt={confirmedAt}
+                paymentId={confirmedPaymentId}
+                txRef={txRef}
+              />
+
+              <button
+                type="button"
+                onClick={handleDownloadReceipt}
+                title="Opens the print dialog — choose “Save as PDF” to download"
+                className="mt-4 w-full rounded-lg border border-border py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-hover print:hidden"
+              >
+                Download receipt
+              </button>
 
               {returnUrl && (
                 <a
                   href={returnUrl}
-                  className="mt-4 w-full rounded-lg bg-foreground py-2.5 text-center text-sm font-medium text-background transition-opacity hover:opacity-90"
+                  className="mt-3 w-full rounded-lg bg-foreground py-2.5 text-center text-sm font-medium text-background transition-opacity hover:opacity-90 print:hidden"
                 >
                   Return to merchant
                 </a>

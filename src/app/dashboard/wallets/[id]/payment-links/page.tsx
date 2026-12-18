@@ -21,6 +21,7 @@ import { Stat, ActionButton, Panel, Empty } from "@/components/dashboard/WalletU
 import { Pagination } from "@/components/dashboard/Pagination";
 import { PageSpinner } from "@/components/OctoSpinner";
 import { usePolling } from "@/lib/usePolling";
+import { useLeaveGuard } from "@/lib/useLeaveGuard";
 
 // Dynamic render so the strict nonce CSP (src/proxy.ts) applies — matches the other
 // /dashboard/wallets/:id/* pages, which all read wallet-scoped data.
@@ -38,6 +39,13 @@ export default function PaymentLinksPage({
   const { wallet } = useWallet(id);
   const [creating, setCreating] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
+  // A half-filled create form prompts before it is closed or the page is left (#900).
+  const [createDirty, setCreateDirty] = useState(false);
+  const leave = useLeaveGuard(showCreate && createDirty);
+  const closeCreate = useCallback(() => {
+    setShowCreate(false);
+    setCreateDirty(false);
+  }, []);
   const [created, setCreated] = useState<PaymentLink | null>(null);
   const [selected, setSelected] = useState<PaymentLink | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -104,6 +112,8 @@ export default function PaymentLinksPage({
       walletId={id}
       walletName={wallet?.label ?? "Master wallet"}
       section="Payment Links"
+      blockNavigation={leave.blockNavigation}
+      guardLeave={leave.guard}
     >
 
             <div className="mx-auto w-full max-w-6xl space-y-6">
@@ -205,12 +215,25 @@ export default function PaymentLinksPage({
           token={token}
           creating={creating}
           setCreating={setCreating}
-          onClose={() => setShowCreate(false)}
+          onClose={() => leave.guard(closeCreate)}
+          onDirtyChange={setCreateDirty}
           onCreated={(link) => {
             setLinks((prev) => [link, ...prev]);
-            setShowCreate(false);
+            closeCreate();
             setCreated(link);
           }}
+        />
+      )}
+
+      {leave.pending && (
+        <ConfirmModal
+          title="Discard this payment link?"
+          message="The details you entered haven't been saved."
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          destructive
+          onConfirm={leave.confirmLeave}
+          onClose={leave.cancelLeave}
         />
       )}
 

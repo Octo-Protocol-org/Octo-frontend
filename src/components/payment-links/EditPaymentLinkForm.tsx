@@ -8,7 +8,8 @@ import { formatStroops } from "@/lib/amount";
 import { isTrustedImageUrl } from "@/lib/isTrustedImageUrl";
 import type { PaymentLink } from "@/lib/payment-links";
 import { updatePaymentLink, validateRedirectUrl } from "@/lib/paymentLinkEditApi";
-import { ALLOWED_IMAGE_TYPES, uploadImage, validateImage } from "@/lib/uploads";
+import { ALLOWED_IMAGE_TYPES, validateImage } from "@/lib/uploads";
+import { useImageUpload } from "@/lib/useImageUpload";
 
 const inputCls =
   "mt-1 w-full rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm text-foreground outline-none focus:border-burgundy/50";
@@ -20,12 +21,15 @@ export function EditPaymentLinkForm({
   walletId,
   onSaved,
   onCancel,
+  onDirtyChange,
 }: {
   link: PaymentLink;
   token: string;
   walletId: string;
   onSaved: (link: PaymentLink) => void;
   onCancel: () => void;
+  /** Reports whether the form differs from the saved link. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [name, setName] = useState(link.name);
   const [description, setDescription] = useState(link.description ?? "");
@@ -38,6 +42,15 @@ export function EditPaymentLinkForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const formId = useId();
+  const upload = useImageUpload(token);
+
+  const dirty =
+    name !== link.name ||
+    description !== (link.description ?? "") ||
+    redirectUrl !== (link.redirect_url ?? "") ||
+    imageUrl !== link.image_url ||
+    imageFile !== null;
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
   // Only checks the picked file. It uploads when the form is saved.
   async function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -69,7 +82,7 @@ export function EditPaymentLinkForm({
     try {
       uploadAbortRef.current = new AbortController();
       const nextImageUrl = imageFile
-        ? await uploadImage(token, imageFile, { signal: uploadAbortRef.current.signal })
+        ? await upload(imageFile, uploadAbortRef.current.signal)
         : imageUrl;
       onSaved(
         await updatePaymentLink(asAuthToken(token), asWalletId(walletId), link.id, {

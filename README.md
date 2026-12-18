@@ -98,6 +98,7 @@ Copy `.env.example` to `.env.local` for local development.
 | `NEXT_PUBLIC_OCTO_API_URL` | Build | Backend API origin. Defaults to `http://localhost:8080` locally. Production requires an HTTPS URL. | `https://api.example.com` |
 | `NEXT_PUBLIC_STELLAR_NETWORK` | Build | Chooses the network, explorer and USDC issuer. Defaults to `testnet` locally. Set `testnet` or `mainnet` explicitly in production. | `testnet` |
 | `CSP_REPORT_ENDPOINT` | Runtime | Absolute HTTP(S) URL for CSP violation reports. Reporting is off when the URL is missing or invalid. | `https://api.example.com/csp-report` |
+| `CSP_STYLE_NONCE_REPORT_ONLY` | Runtime | `1`/`true` adds a Report-Only nonce-based `style-src` on strict routes (trial; nothing is blocked). See [docs/csp-style-nonce-trial.md](docs/csp-style-nonce-trial.md). | `1` |
 | `OCTO_DEPLOY_ENV` | Runtime | Overrides the HSTS policy for `production`, `preview`, `staging` or `development`. Defaults to `VERCEL_ENV`. | `staging` |
 | `VERCEL_ENV` | Runtime | Vercel supplies the deployment environment. Missing or unknown values in production builds fall back to the preview policy. | `preview` |
 
