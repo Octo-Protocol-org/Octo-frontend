@@ -60,6 +60,19 @@ function cspReportEndpoint(): string | undefined {
   }
 }
 
+// Controls whether a nonce-based style-src is trialled via Report-Only on strict routes.
+// Set OCTO_STYLE_NONCE_REPORT_ONLY=true to enable. When enabled, the proxy emits a
+// Content-Security-Policy-Report-Only header that restricts style-src to 'self' + the nonce
+// (covering Next's injected style tags) so we can see what still needs inline styles before
+// enforcing. Violations are reported to CSP_REPORT_ENDPOINT when both variables are set.
+// Known inline-style sources that will fire violations until migrated:
+//   - Next.js SSR/hydration style injections
+//   - Sonner toast notifications
+//   - Canvas scene animations (src/components/auth/AuthWalletScene.tsx)
+function styleNonceReportOnly(): boolean {
+  return process.env.OCTO_STYLE_NONCE_REPORT_ONLY === "true";
+}
+
 const CSP_REPORT_GROUP = "csp-endpoint";
 
 type DeploymentEnv = "production" | "preview" | "staging" | "development";
@@ -185,6 +198,23 @@ export function proxy(request: NextRequest) {
       "Reporting-Endpoints",
       `${CSP_REPORT_GROUP}="${reportEndpoint}"`,
     );
+  }
+
+  // Report-Only trial: nonce-based style-src on strict routes, behind OCTO_STYLE_NONCE_REPORT_ONLY.
+  // This collects violations without blocking anything, so we can enumerate remaining inline-style
+  // sources (Next, Sonner, canvas scenes) before switching to enforcement. Only strict routes carry
+  // a nonce, so only they can emit the trial header.
+  if (isStrictRoute && styleNonceReportOnly()) {
+    const trialNonce = requestHeaders.get("x-nonce");
+    if (trialNonce) {
+      const trialStyleSrc = [`style-src 'self' 'nonce-${trialNonce}'`];
+      const trialCsp = [
+        `default-src 'self'`,
+        trialStyleSrc[0],
+        ...reportDirectives,
+      ].join("; ");
+      response.headers.set("Content-Security-Policy-Report-Only", trialCsp);
+    }
   }
   // Defense-in-depth headers.
   response.headers.set("X-Content-Type-Options", "nosniff");

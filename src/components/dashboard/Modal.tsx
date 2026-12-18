@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { CopyButton } from "@/components/CopyButton";
 import { useFocusTrap } from "@/lib/useFocusTrap";
@@ -33,16 +33,19 @@ export function Modal({
   onClose,
   children,
   dismissOnBackdrop = false,
+  initialFocus,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
   dismissOnBackdrop?: boolean;
+  /** Ref to the element that receives focus when the modal opens. Defaults to the first focusable child. */
+  initialFocus?: RefObject<HTMLElement | null>;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const isTop = useIsTopModal(titleId);
-  useFocusTrap(panelRef, isTop);
+  useFocusTrap(panelRef, isTop, initialFocus);
 
   useEffect(() => {
     modalStack.push(titleId);

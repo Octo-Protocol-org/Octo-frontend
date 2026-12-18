@@ -569,3 +569,57 @@ describe('proxy cache-control policy', () => {
     });
   }
 });
+
+describe('proxy nonce-based style-src Report-Only trial (issue #903)', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    process.env = { ...ORIGINAL_ENV };
+    delete process.env.CSP_REPORT_ENDPOINT;
+    delete process.env.OCTO_STYLE_NONCE_REPORT_ONLY;
+    delete process.env.VERCEL_ENV;
+    delete (process.env as Record<string, string | undefined>).NODE_ENV;
+  });
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+  });
+
+  it('emits no Report-Only header when OCTO_STYLE_NONCE_REPORT_ONLY is unset', async () => {
+    const res = await proxy(makeRequest('https://octo.example.com/dashboard'));
+    expect(res.headers.get('content-security-policy-report-only')).toBeNull();
+  });
+
+  it('emits no Report-Only header on static routes even when the flag is set', async () => {
+    process.env.OCTO_STYLE_NONCE_REPORT_ONLY = 'true';
+    const res = await proxy(makeRequest('https://octo.example.com/'));
+    expect(res.headers.get('content-security-policy-report-only')).toBeNull();
+  });
+
+  it('emits a Report-Only header on strict routes when the flag is set', async () => {
+    process.env.OCTO_STYLE_NONCE_REPORT_ONLY = 'true';
+    const res = await proxy(makeRequest('https://octo.example.com/dashboard'));
+    const reportOnly = res.headers.get('content-security-policy-report-only');
+    expect(reportOnly).not.toBeNull();
+    expect(reportOnly).toContain('style-src');
+    expect(reportOnly).toContain("'nonce-");
+    // Must not fall back to unsafe-inline in the trial header.
+    expect(reportOnly).not.toContain("'unsafe-inline'");
+  });
+
+  it('Report-Only style-src nonce matches the x-nonce passed to Next', async () => {
+    process.env.OCTO_STYLE_NONCE_REPORT_ONLY = 'true';
+    const res = await proxy(makeRequest('https://octo.example.com/login'));
+    const nonce = getNonceHeader(res);
+    const reportOnly = res.headers.get('content-security-policy-report-only');
+    expect(nonce).not.toBeNull();
+    expect(reportOnly).toContain(`'nonce-${nonce}'`);
+  });
+
+  it('includes report-uri in the Report-Only header when CSP_REPORT_ENDPOINT is set', async () => {
+    process.env.OCTO_STYLE_NONCE_REPORT_ONLY = 'true';
+    process.env.CSP_REPORT_ENDPOINT = 'https://reports.example.com/csp';
+    const res = await proxy(makeRequest('https://octo.example.com/dashboard'));
+    const reportOnly = res.headers.get('content-security-policy-report-only');
+    expect(reportOnly).toContain('report-uri https://reports.example.com/csp');
+  });
+});
