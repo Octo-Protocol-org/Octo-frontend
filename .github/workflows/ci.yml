@@ -59,6 +59,11 @@ jobs:
       - name: Test with coverage
         run: pnpm test:coverage
 
+      # Contract tests validate recorded API fixtures against Zod schemas; a failure means
+      # the backend wire format diverged from what the frontend expects (issue #890).
+      - name: API contract check
+        run: pnpm contract:check
+
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

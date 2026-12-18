@@ -15,7 +15,9 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
-    "export:emails": "tsx scripts/export-emails.ts"
+    "export:emails": "tsx scripts/export-emails.ts",
+    "generate:api-types": "node scripts/generate-api-types.mjs",
+    "contract:check": "vitest run src/lib/contract/contract.test.ts"
   },
   "dependencies": {
     "@noble/hashes": "^2.5.0",
@@ -46,6 +48,7 @@
     "@vitest/coverage-v8": "^3.2.7",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
+    "fast-check": "^5.0.1",
     "happy-dom": "^21.0.4",
     "jsdom": "^31.3.0",
     "tailwindcss": "^4",
