@@ -18,10 +18,9 @@ import {
   rotateWebhookSecret,
   deleteWebhook,
   listWebhookDeliveries,
-  errorMessage,
   type WebhookEndpoint,
   type WebhookDelivery,
-} from '@/lib/api';
+} from '@/lib/webhooks';
 import {
   DELIVERIES_PAGE_SIZE,
   hasMoreDeliveries,

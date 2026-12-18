@@ -10,11 +10,14 @@ export default function GlobalError({
   reset: () => void;
 }) {
   const digest = error.digest;
+  const requestId = (error as Error & { requestId?: string }).requestId;
+  const status = (error as Error & { status?: number }).status;
   const [copied, setCopied] = useState(false);
+  const [copiedDetails, setCopiedDetails] = useState(false);
   useEffect(() => {
     // The digest is an opaque hash for correlating with server logs; it holds no message or stack.
-    console.error("Global application error", { digest: error.digest });
-  }, [error.digest]);
+    console.error("Global application error", { digest: error.digest, requestId, status });
+  }, [error.digest, requestId, status]);
 
   // global-error replaces the root layout, so it can't rely on Tailwind or the app toaster;
   // copy is a best-effort inline action instead of the shared CopyButton.
@@ -26,6 +29,22 @@ export default function GlobalError({
       setTimeout(() => setCopied(false), 1500);
     } catch {
       // Best effort; the reference stays selectable so the user can copy it manually.
+    }
+  }
+
+  async function copyDetails() {
+    const lines = [
+      requestId ? `Request ID: ${requestId}` : null,
+      status ? `Status: ${status}` : null,
+      digest ? `Reference: ${digest}` : null,
+    ].filter(Boolean);
+    if (lines.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopiedDetails(true);
+      setTimeout(() => setCopiedDetails(false), 1500);
+    } catch {
+      // Best effort; the details stay selectable so the user can copy them manually.
     }
   }
 
@@ -49,6 +68,24 @@ export default function GlobalError({
                   style={{ background: "transparent", border: "1px solid #6b5b60", borderRadius: "999px", color: "#fff", cursor: "pointer", padding: "4px 12px", fontSize: "12px" }}
                 >
                   {copied ? "Copied" : "Copy"}
+                </button>
+              </div>
+            )}
+            {(requestId || status) && (
+              <div style={{ marginTop: "12px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: "8px", fontSize: "13px", color: "#c7bfc2" }}>
+                {requestId && (
+                  <>
+                    <span>Request ID:</span>
+                    <code style={{ fontFamily: "monospace", color: "#fff", wordBreak: "break-all" }}>{requestId}</code>
+                  </>
+                )}
+                {status && <span>Status: {status}</span>}
+                <button
+                  type="button"
+                  onClick={copyDetails}
+                  style={{ background: "transparent", border: "1px solid #6b5b60", borderRadius: "999px", color: "#fff", cursor: "pointer", padding: "4px 12px", fontSize: "12px" }}
+                >
+                  {copiedDetails ? "Copied" : "Copy details"}
                 </button>
               </div>
             )}

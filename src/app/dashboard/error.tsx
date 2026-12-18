@@ -12,10 +12,19 @@ export default function DashboardError({
   reset: () => void;
 }) {
   const digest = error.digest;
+  const requestId =
+    (error as Error & { requestId?: string }).requestId ?? digest;
+  const status = (error as Error & { status?: number }).status;
+  const details = [
+    requestId ? `requestId: ${requestId}` : null,
+    typeof status === "number" ? `status: ${status}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
   useEffect(() => {
     // The digest is an opaque hash for correlating with server logs; it holds no message or stack.
-    console.error("Dashboard render error", { digest: error.digest });
-  }, [error.digest]);
+    console.error("Dashboard render error", { digest: error.digest, requestId });
+  }, [error.digest, requestId]);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-6 py-16 text-center">
@@ -25,11 +34,16 @@ export default function DashboardError({
         <p className="mt-3 text-sm leading-6 text-muted">
           We could not load this wallet view. No wallet keys or sensitive details are shown here.
         </p>
-        {digest && (
+        {requestId && (
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
             <span>Reference:</span>
-            <code className="break-all font-mono text-foreground">{digest}</code>
-            <CopyButton value={digest} label="Copy reference" />
+            <code className="break-all font-mono text-foreground">{requestId}</code>
+            <CopyButton value={requestId} label="Copy reference" />
+          </div>
+        )}
+        {details && (
+          <div className="mt-3 flex justify-center">
+            <CopyButton value={details} label="Copy details" />
           </div>
         )}
         <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">

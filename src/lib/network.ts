@@ -81,3 +81,81 @@ export function explorerAccountUrl(address: string): string | null {
   if (!isValidStellarAddress(value)) return null;
   return `${network.explorerBase}/account/${encodeURIComponent(value)}`;
 }
+
+/** Friendly message shown when the browser reports no connectivity. */
+export const OFFLINE_MESSAGE = "You appear to be offline. Check your connection and try again.";
+
+/** Friendly message shown when a host cannot be resolved (DNS failure). */
+export const DNS_FAILURE_MESSAGE =
+  "We couldn't reach the server. Check your connection or try again shortly.";
+
+/** True when the browser reports that it is currently offline. */
+export function isBrowserOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+/**
+ * True when the error looks like a network/connectivity failure rather than an
+ * application-level error: fetch `TypeError: Failed to fetch`, DNS resolution
+ * failures, or any error raised while the browser is offline.
+ */
+export function isOfflineError(error: unknown): boolean {
+  if (isBrowserOffline()) return true;
+  if (error instanceof TypeError) return true;
+
+  const message =
+    error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const normalized = message.toLowerCase();
+
+  return (
+    normalized.includes("failed to fetch") ||
+    normalized.includes("networkerror") ||
+    normalized.includes("network request failed") ||
+    normalized.includes("load failed") ||
+    normalized.includes("err_name_not_resolved") ||
+    normalized.includes("err_internet_disconnected") ||
+    normalized.includes("err_network") ||
+    normalized.includes("enotfound") ||
+    normalized.includes("eai_again") ||
+    normalized.includes("getaddrinfo") ||
+    normalized.includes("dns")
+  );
+}
+
+/** True when the error specifically indicates a DNS/host resolution failure. */
+export function isDnsError(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const normalized = message.toLowerCase();
+
+  return (
+    normalized.includes("err_name_not_resolved") ||
+    normalized.includes("enotfound") ||
+    normalized.includes("eai_again") ||
+    normalized.includes("getaddrinfo") ||
+    normalized.includes("dns")
+  );
+}
+
+/**
+ * Maps an error to a user-facing message, replacing raw fetch/network errors
+ * (e.g. `TypeError: Failed to fetch`) with a friendly offline/DNS message.
+ * Non-network errors are returned unchanged.
+ */
+export function friendlyNetworkMessage(error: unknown): string {
+  if (isOfflineError(error)) {
+    return isDnsError(error) && !isBrowserOffline() ? DNS_FAILURE_MESSAGE : OFFLINE_MESSAGE;
+  }
+  if (error instanceof Error) return error.message;
+  return typeof error === "string" ? error : "Something went wrong.";
+}
+
+/**
+ * Registers a listener that fires when the browser reports it is back online.
+ * Returns an unsubscribe function. Safe to call in non-browser environments.
+ */
+export function onOnline(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("online", callback);
+  return () => window.removeEventListener("online", callback);
+}

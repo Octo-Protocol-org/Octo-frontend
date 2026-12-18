@@ -2,7 +2,7 @@
 
 "use client";
 
-import { apiFetch, path } from "./api";
+import { apiFetch, ApiError, path } from "./api";
 import { parseAmount, toApiStroops } from "./amount";
 import { pageQuery, type Paginated, type PageOpts } from "./pagination";
 import { fetchAllPages } from "./csv";

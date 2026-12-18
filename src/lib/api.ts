@@ -40,13 +40,81 @@ export class ApiError extends Error {
   status: number;
   /** Seconds to wait before retrying, parsed from a 429 `Retry-After` header when present. */
   retryAfterSeconds?: number;
-  constructor(message: string, status: number, retryAfterSeconds?: number) {
+  /** Opaque request id for correlating with server logs. */
+  requestId?: string;
+  /** Machine-readable error code from the response envelope, when present. */
+  code?: string;
+  constructor(
+    message: string,
+    status: number,
+    retryAfterSeconds?: number,
+    requestId?: string,
+    code?: string,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
+    if (requestId !== undefined) this.requestId = requestId;
+    if (code !== undefined) this.code = code;
   }
 }
+
+/** Generate an opaque, non-secret request id for log correlation. */
+function generateRequestId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** True when the browser reports that it is offline. */
+function isOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+/** Friendly message for network-level failures (offline, DNS, connection refused). */
+const OFFLINE_MESSAGE = "You appear to be offline. Check your connection and try again.";
+
+/** Map a fetch-level failure to a user-facing ApiError, never surfacing raw `Failed to fetch`. */
+function networkError(err: unknown, requestId: string): ApiError {
+  if (err instanceof DOMException && err.name === "TimeoutError") {
+    return new ApiError(
+      "Request timed out. Check your connection and try again.",
+      0,
+      undefined,
+      requestId,
+      "TIMEOUT",
+    );
+  }
+  if (err instanceof TypeError || isOffline()) {
+    return new ApiError(OFFLINE_MESSAGE, 0, undefined, requestId, "OFFLINE");
+  }
+  return new ApiError(
+    "Could not reach the server. Check your connection and try again.",
+    0,
+    undefined,
+    requestId,
+    "NETWORK_ERROR",
+  );
+}
+
+/** Retry the given request once the browser reports it is back online. */
+function retryWhenOnline(run: () => void): void {
+  if (typeof window === "undefined") return;
+  const onOnline = () => {
+    window.removeEventListener("online", onOnline);
+    run();
+  };
+  window.addEventListener("online", onOnline, { once: true });
+}
+=======
 
 /**
  * Parse a `Retry-After` header into a positive number of seconds.
@@ -84,6 +152,7 @@ type Envelope<T> = {
   statusCode: number;
   message: string;
   data: T;
+  code?: string;
 };
 
 /**
@@ -169,11 +238,13 @@ export async function apiFetch<T>(
     ...rest
   } = options;
 
+  const requestId = generateRequestId();
   const method = (rest.method ?? "GET").toUpperCase();
   const canRetry = retry && method === "GET";
   const requestHeaders = {
     ...(rest.body !== undefined ? { "content-type": "application/json" } : {}),
     ...(token ? { authorization: `Bearer ${token}` } : {}),
+    "x-request-id": requestId,
     ...headers,
   };
 
@@ -194,23 +265,22 @@ export async function apiFetch<T>(
   try {
     res = await attempt();
   } catch (err) {
-    // Map timeout/abort to a clear user-facing message.
-    if (err instanceof DOMException && err.name === "TimeoutError") {
-      throw new ApiError("Request timed out. Check your connection and try again.", 0);
+    // Let callers handle intentional cancellations.
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    if (!canRetry || callerSignal?.aborted) {
+      const apiErr = networkError(err, requestId);
+      if (apiErr.code === "OFFLINE") retryWhenOnline(() => void attempt().catch(() => {}));
+      throw apiErr;
     }
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw err; // Let callers handle intentional cancellations.
-    }
-    if (!canRetry || callerSignal?.aborted) throw err;
     // Network failure on an idempotent read: wait a short jittered delay, then retry once.
     await delay(RETRY_BASE_DELAY_MS + Math.random() * RETRY_BASE_DELAY_MS, callerSignal);
     try {
       res = await attempt();
     } catch (retryErr) {
-      if (retryErr instanceof DOMException && retryErr.name === "TimeoutError") {
-        throw new ApiError("Request timed out. Check your connection and try again.", 0);
-      }
-      throw retryErr;
+      if (retryErr instanceof DOMException && retryErr.name === "AbortError") throw retryErr;
+      const apiErr = networkError(retryErr, requestId);
+      if (apiErr.code === "OFFLINE") retryWhenOnline(() => void attempt().catch(() => {}));
+      throw apiErr;
     }
   }
 
@@ -219,12 +289,14 @@ export async function apiFetch<T>(
     try {
       res = await attempt();
     } catch (retryErr) {
-      if (retryErr instanceof DOMException && retryErr.name === "TimeoutError") {
-        throw new ApiError("Request timed out. Check your connection and try again.", 0);
-      }
-      throw retryErr;
+      if (retryErr instanceof DOMException && retryErr.name === "AbortError") throw retryErr;
+      const apiErr = networkError(retryErr, requestId);
+      if (apiErr.code === "OFFLINE") retryWhenOnline(() => void attempt().catch(() => {}));
+      throw apiErr;
     }
   }
+
+  const responseRequestId = res.headers.get("x-request-id") ?? requestId;
 
   // 204 No Content — no body to parse; resolve with undefined.
   if (res.status === 204) {
@@ -252,11 +324,17 @@ export async function apiFetch<T>(
     // swap in something a user can actually act on rather than surfacing that verbatim.
     const message =
       res.status >= 500
-        ? "Something went wrong on our end. Please try again in a moment."
+        ? `Something went wrong on our end. Please try again in a moment. (Request ID: ${responseRequestId})`
         : body?.message ?? `Request failed (${res.status})`;
     const retryAfterSeconds =
       res.status === 429 ? parseRetryAfter(res.headers.get("retry-after")) : undefined;
-    throw new ApiError(message, res.status, retryAfterSeconds);
+    throw new ApiError(
+      message,
+      res.status,
+      retryAfterSeconds,
+      res.status >= 500 ? responseRequestId : undefined,
+      body?.code,
+    );
   }
 
   // Unexpected non-JSON body on a successful response.
@@ -264,6 +342,8 @@ export async function apiFetch<T>(
     throw new ApiError(
       `Unexpected response from server (status ${res.status}, no JSON body).`,
       res.status,
+      undefined,
+      res.status >= 500 ? responseRequestId : undefined,
     );
   }
 
@@ -272,244 +352,18 @@ export async function apiFetch<T>(
   if (typeof body.statusCode === "number" && body.statusCode >= 400) {
     const message =
       body.statusCode >= 500
-        ? "Something went wrong on our end. Please try again in a moment."
+        ? `Something went wrong on our end. Please try again in a moment. (Request ID: ${responseRequestId})`
         : body.message || `Request failed (${body.statusCode})`;
-    throw new ApiError(message, body.statusCode);
+    throw new ApiError(
+      message,
+      body.statusCode,
+      undefined,
+      body.statusCode >= 500 ? responseRequestId : undefined,
+      body.code,
+    );
   }
 
   return body.data;
 }
 
-/** TOTP enrolment payload: the shared secret and an `otpauth://` URL for QR rendering. */
-export type TotpSetup = {
-  secret: string;
-  otpauthUrl: string;
-};
 
-/** Begin TOTP enrolment for the authenticated user. */
-export function setupTotp(token: string): Promise<TotpSetup> {
-  return apiFetch<TotpSetup>("/auth/2fa/setup", { method: "POST", token });
-}
-
-/** Confirm enrolment with a code from the authenticator app; returns one-time recovery codes. */
-export function verifyTotpEnrolment(
-  token: string,
-  code: string,
-): Promise<{ recoveryCodes: string[] }> {
-  return apiFetch<{ recoveryCodes: string[] }>("/auth/2fa/verify", {
-    method: "POST",
-    token,
-    body: JSON.stringify({ code }),
-  });
-}
-
-/** Fetch the current recovery codes (regenerating them invalidates the previous set). */
-export function getRecoveryCodes(token: string): Promise<{ recoveryCodes: string[] }> {
-  return apiFetch<{ recoveryCodes: string[] }>("/auth/2fa/recovery-codes", { token });
-}
-
-/** Disable TOTP; requires the account password as confirmation. */
-export function disableTotp(token: string, password: string): Promise<void> {
-  return apiFetch<void>("/auth/2fa/disable", {
-    method: "POST",
-    token,
-    authFailureSignsOut: false,
-    body: JSON.stringify({ password }),
-  });
-}
-
-/** A single active session as returned by the backend. */
-export type Session = {
-  id: string;
-  createdAt: string;
-  lastUsedAt?: string;
-  userAgent?: string;
-  ip?: string;
-  current?: boolean;
-};
-
-/** List the caller's active sessions. */
-export async function listSessions(token: string): Promise<Session[]> {
-  const data = await apiFetch<Session[] | { sessions: Session[] }>(path`/sessions`, { token });
-  return Array.isArray(data) ? data : data.sessions;
-}
-
-/** Revoke a single session by id, signing that device out. */
-export async function revokeSession(token: string, id: string): Promise<void> {
-  await apiFetch<unknown>(path`/sessions/${id}`, { method: "DELETE", token });
-}
-
-/** Revoke every session except the caller's current one. */
-export async function revokeOtherSessions(token: string): Promise<void> {
-  await apiFetch<unknown>(path`/sessions`, { method: "DELETE", token });
-}
-
-/** A registered webhook endpoint. The signing secret is never included here. */
-export type WebhookEndpoint = {
-  id: string;
-  url: string;
-  createdAt: string;
-  updatedAt?: string;
-  active?: boolean;
-  description?: string;
-};
-
-/** A single webhook delivery attempt, as returned by the backend when available. */
-export type WebhookDelivery = {
-  id: string;
-  endpointId?: string;
-  event?: string;
-  status?: string;
-  statusCode?: number;
-  attempts?: number;
-  error?: string;
-  createdAt: string;
-  deliveredAt?: string;
-};
-
-/** Normalise list responses that may be a bare array or wrapped in an object. */
-function asList<T>(data: T[] | Record<string, T[]>, key: string): T[] {
-  if (Array.isArray(data)) return data;
-  const value = (data as Record<string, T[]>)[key];
-  return Array.isArray(value) ? value : [];
-}
-
-/** List the webhook endpoints registered for a wallet. */
-export async function listWebhooks(
-  token: string,
-  walletId: string,
-): Promise<WebhookEndpoint[]> {
-  const data = await apiFetch<WebhookEndpoint[] | { webhooks: WebhookEndpoint[] }>(
-    path`/v1/wallets/${walletId}/webhooks`,
-    { token },
-  );
-  return asList(data, "webhooks");
-}
-
-/**
- * Register a new webhook endpoint.
- *
- * The response carries the signing secret, which the backend only ever returns once.
- */
-export async function createWebhook(
-  token: string,
-  walletId: string,
-  url: string,
-): Promise<{ webhook: WebhookEndpoint; secret: string }> {
-  const data = await apiFetch<{
-    webhook?: WebhookEndpoint;
-    endpoint?: WebhookEndpoint;
-    secret: string;
-  }>(path`/v1/wallets/${walletId}/webhooks`, {
-    method: "POST",
-    token,
-    body: JSON.stringify({ url }),
-  });
-  const webhook = data.webhook ?? data.endpoint;
-  if (!webhook) {
-    throw new ApiError("Unexpected response from server (missing webhook).", 0);
-  }
-  return { webhook, secret: data.secret };
-}
-
-/** Rotate an endpoint's signing secret; the previous secret stops working immediately. */
-export async function rotateWebhookSecret(
-  token: string,
-  walletId: string,
-  webhookId: string,
-): Promise<{ secret: string }> {
-  const data = await apiFetch<{ secret: string }>(
-    path`/v1/wallets/${walletId}/webhooks/${webhookId}/rotate`,
-    { method: "POST", token },
-  );
-  return { secret: data.secret };
-}
-
-/**
- * Ask the backend to send a test event to one endpoint. Returns the delivery
- * attempt (including status/statusCode) so the dashboard can show it inline.
- */
-export async function sendWebhookTestEvent(
-  token: string,
-  walletId: string,
-  webhookId: string,
-): Promise<WebhookDelivery> {
-  const data = await apiFetch<WebhookDelivery | { delivery?: WebhookDelivery }>(
-    path`/v1/wallets/${walletId}/webhooks/${webhookId}/test`,
-    { method: "POST", token },
-  );
-  const delivery =
-    data && typeof data === "object" && "delivery" in data && data.delivery
-      ? data.delivery
-      : (data as WebhookDelivery);
-  if (!delivery || !delivery.id) {
-    throw new ApiError("Unexpected response from server (missing delivery).", 0);
-  }
-  return delivery;
-}
-
-/** Update an endpoint's description and/or active flag. */
-export async function updateWebhook(
-  token: string,
-  walletId: string,
-  webhookId: string,
-  patch: { description?: string; active?: boolean },
-): Promise<Partial<WebhookEndpoint>> {
-  const data = await apiFetch<
-    | WebhookEndpoint
-    | { webhook?: WebhookEndpoint; endpoint?: WebhookEndpoint }
-    | undefined
-  >(path`/v1/wallets/${walletId}/webhooks/${webhookId}`, {
-    method: "PATCH",
-    token,
-    body: JSON.stringify(patch),
-  });
-  if (!data) return patch;
-  if ("webhook" in data && data.webhook) return data.webhook;
-  if ("endpoint" in data && data.endpoint) return data.endpoint;
-  return data as WebhookEndpoint;
-}
-
-/** Delete a webhook endpoint; the backend stops delivering to it. */
-export async function deleteWebhook(
-  token: string,
-  walletId: string,
-  webhookId: string,
-): Promise<void> {
-  await apiFetch<unknown>(path`/v1/wallets/${walletId}/webhooks/${webhookId}`, {
-    method: "DELETE",
-    token,
-  });
-}
-
-/**
- * Fetch recent delivery attempts for a wallet's webhooks.
- *
- * Returns an empty list when the backend does not expose deliveries (404/501) so the
- * dashboard can degrade gracefully instead of showing an error.
- */
-export async function listWebhookDeliveries(
-  token: string,
-  walletId: string,
-  options: { endpointId?: string; limit?: number; offset?: number } = {},
-): Promise<WebhookDelivery[]> {
-  try {
-    const query = new URLSearchParams();
-    if (options.endpointId) query.set("endpointId", options.endpointId);
-    if (typeof options.limit === "number") query.set("limit", String(options.limit));
-    if (typeof options.offset === "number") query.set("offset", String(options.offset));
-    const qs = query.toString();
-    const data = await apiFetch<
-      WebhookDelivery[] | { deliveries: WebhookDelivery[] }
-    >(
-      `${path`/v1/wallets/${walletId}/webhooks/deliveries`}${qs ? `?${qs}` : ""}`,
-      { token },
-    );
-    return asList(data, "deliveries");
-  } catch (err) {
-    if (err instanceof ApiError && (err.status === 404 || err.status === 501)) {
-      return [];
-    }
-    throw err;
-  }
-}

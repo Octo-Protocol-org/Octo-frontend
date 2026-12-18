@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { WebhookDelivery } from "./api";
+import type { WebhookDelivery } from "./webhooks";
 import {
   DELIVERIES_PAGE_SIZE,
   hasMoreDeliveries,
