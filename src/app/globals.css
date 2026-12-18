@@ -558,3 +558,14 @@ body {
     animation: none !important;
   }
 }
+
+/* Printed checkout receipt (#902): one page, no overlays the page itself doesn't render. */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  body > canvas,
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+}

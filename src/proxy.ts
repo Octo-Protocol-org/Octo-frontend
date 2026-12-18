@@ -62,6 +62,13 @@ function cspReportEndpoint(): string | undefined {
 
 const CSP_REPORT_GROUP = "csp-endpoint";
 
+// Opt-in trial (#903) of a nonce-based style-src on strict routes, sent Report-Only so nothing is
+// blocked while we learn what still needs inline styles (see docs/csp-style-nonce-trial.md).
+function styleNonceTrialEnabled(): boolean {
+  const raw = process.env.CSP_STYLE_NONCE_REPORT_ONLY?.trim().toLowerCase();
+  return raw === "1" || raw === "true";
+}
+
 type DeploymentEnv = "production" | "preview" | "staging" | "development";
 
 /**
@@ -131,6 +138,7 @@ export function proxy(request: NextRequest) {
 
   const requestHeaders = new Headers(request.headers);
   let csp: string;
+  let reportOnlyCsp: string | undefined;
 
   if (isStrictRoute) {
     const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -153,6 +161,10 @@ export function proxy(request: NextRequest) {
     ].join("; ");
     // Pass the nonce down so Next.js attaches it to its framework/page scripts.
     requestHeaders.set("x-nonce", nonce);
+    // Only style-src differs from the enforced policy, so every report is a style finding.
+    if (styleNonceTrialEnabled()) {
+      reportOnlyCsp = [`style-src 'self' 'nonce-${nonce}'`, ...reportDirectives].join("; ");
+    }
   } else {
     // Static-friendly CSP: no nonce (so prerendered scripts still run), but still no third-party
     // script origins. These routes never touch a private key.
@@ -179,6 +191,9 @@ export function proxy(request: NextRequest) {
   const response = NextResponse.next({ request: { headers: requestHeaders } });
 
   response.headers.set("Content-Security-Policy", csp);
+  if (reportOnlyCsp) {
+    response.headers.set("Content-Security-Policy-Report-Only", reportOnlyCsp);
+  }
   // Reporting-Endpoints pairs with the CSP `report-to` directive so browsers can POST violations.
   if (reportEndpoint) {
     response.headers.set(
