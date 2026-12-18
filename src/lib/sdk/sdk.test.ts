@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { fromMnemonic, generateWallet, keypairFromRawSeed, derivePath } from "./keys";
-import { encryptSeed, decryptSeed, serializeBackup, parseBackup } from "./crypto";
+import { encryptSeed, decryptSeed, serializeBackup, parseBackup, type EncryptedBackup } from "./crypto";
 import { assertNetworkConsistency } from "./network";
 import { network } from "@/lib/network";
 
@@ -65,6 +67,69 @@ describe("SEP-0005 derivation (matches Rust wallet-core)", () => {
     expect(a.mnemonic.split(" ")).toHaveLength(12);
     expect(a.publicKey).not.toBe(b.publicKey);
     expect(a.publicKey).toMatch(/^G/);
+  });
+});
+
+describe("cross-implementation vectors (fixture vs Rust octo-wallet-core)", () => {
+  // #887: committed fixtures so any derivation drift between this SDK and the Rust wallet core
+  // fails CI instead of silently making wallets unrecoverable across the two implementations.
+  const fixturePath = fileURLToPath(new URL("./vectors/wallet-core.fixture.json", import.meta.url));
+  const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as {
+    regenerate: string;
+    cross_check: string;
+    derivation_path_constant: string;
+    vectors: Array<{
+      name: string;
+      mnemonic: string;
+      derivation_path: string;
+      public_key: string;
+      signing_seed_hex: string;
+      password: string;
+      backup: EncryptedBackup;
+    }>;
+  };
+
+  function hexToBytes(hex: string): Uint8Array {
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return out;
+  }
+
+  it("commits the fixture with regeneration instructions", () => {
+    expect(fixture.vectors.length).toBeGreaterThanOrEqual(2);
+    expect(fixture.regenerate).toContain("generate-wallet-vectors");
+    expect(fixture.cross_check).toContain("octo-wallet-core");
+  });
+
+  it("keeps the Rust-asserted canonical vector in the fixture", () => {
+    const canonical = fixture.vectors.find((v) => v.mnemonic === VECTOR_MNEMONIC);
+    expect(canonical?.public_key).toBe(VECTOR_ACCOUNT);
+  });
+
+  it.each(fixture.vectors)("derives the committed public key for %s", (vector) => {
+    expect(fromMnemonic(vector.mnemonic).publicKey).toBe(vector.public_key);
+    expect(vector.derivation_path).toBe(fixture.derivation_path_constant);
+  });
+
+  it.each(fixture.vectors)("recovers the same account from the committed signing seed for %s", (vector) => {
+    const seed = hexToBytes(vector.signing_seed_hex);
+    const kp = keypairFromRawSeed(seed);
+    expect(kp.publicKey()).toBe(vector.public_key);
+    expect(Buffer.from(kp.rawSecretKey()).toString("hex")).toBe(vector.signing_seed_hex);
+  });
+
+  it.each(fixture.vectors)("decrypts the committed backup blob to its mnemonic for %s", async (vector) => {
+    const blob = parseBackup(serializeBackup(vector.backup));
+    await expect(decryptSeed(blob, vector.password)).resolves.toBe(vector.mnemonic);
+    expect(blob.v).toBe(1);
+    expect(blob.kdf).toBe("PBKDF2-SHA256");
+    expect(blob.iter).toBe(600_000);
+  });
+
+  it("rejects a committed backup blob under the wrong password", async () => {
+    const [vector] = fixture.vectors;
+    if (!vector) throw new Error("fixture is empty");
+    await expect(decryptSeed(vector.backup, "wrong-password")).rejects.toThrow();
   });
 });
 

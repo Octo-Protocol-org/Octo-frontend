@@ -1,0 +1,40 @@
+{
+  "generated_by": "scripts/generate-wallet-vectors.ts",
+  "regenerate": "pnpm tsx scripts/generate-wallet-vectors.ts",
+  "cross_check": "Every vector must also hold in the Rust octo-wallet-core provision tests before merging a regeneration.",
+  "derivation_path_constant": "m/44'/148'/0'",
+  "vectors": [
+    {
+      "name": "sep-0005 canonical (asserted by octo-wallet-core)",
+      "mnemonic": "illness spike retreat truth genius clock brain pass fit cave bargain toe",
+      "derivation_path": "m/44'/148'/0'",
+      "public_key": "GDRXE2BQUC3AZNPVFSCEZ76NJ3WWL25FYFK6RGZGIEKWE4SOOHSUJUJ6",
+      "signing_seed_hex": "4d691bc19b44a1383b1a0a130aaca3e05c3c1a371dbe45930ef9b761f7a74691",
+      "password": "octo-vector-password-1",
+      "backup": {
+        "v": 1,
+        "kdf": "PBKDF2-SHA256",
+        "iter": 600000,
+        "salt": "IQHFT9HQGrIldMs3iq71sQ==",
+        "nonce": "CAiRGTO560/yKaXk",
+        "ciphertext": "/jNZ0tIQbu7J4GCmNrJZL605KKTwHiWwId3QSiUWqUXFacOl0h0gzmZambMS6jFuLjO22fOkuKH89+B6Z0/Su2sYtqA8iJIpfmOfmvXluarnX0E0jYa6CQ=="
+      }
+    },
+    {
+      "name": "all-zebras BIP-39 vector",
+      "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      "derivation_path": "m/44'/148'/0'",
+      "public_key": "GB3JDWCQJCWMJ3IILWIGDTQJJC5567PGVEVXSCVPEQOTDN64VJBDQBYX",
+      "signing_seed_hex": "695db2365365e06159f13cc752a5d3b0c7376c45012b2f695e3a4da2434948bc",
+      "password": "octo-vector-password-2",
+      "backup": {
+        "v": 1,
+        "kdf": "PBKDF2-SHA256",
+        "iter": 600000,
+        "salt": "QgKCBhojWbYqO8o9CSQ+/g==",
+        "nonce": "v/81m4joipnnZAQ1",
+        "ciphertext": "EPurW9PrreG8qKf35bhoI+Twewyt8zylQKYSEuyqKksW6uCXRIh5e8lyTgnxwfaf6i52tFvU2NOD8LpIZ50j6j2MLx98qKFCw9PsNLzgFse16aF7wgty5O8vvquu+eexCOAFDjktMhxGb/rfPA=="
+      }
+    }
+  ]
+}
