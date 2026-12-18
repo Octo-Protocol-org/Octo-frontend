@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Modal } from "@/components/dashboard/Modal";
 import { useSecretField } from "@/hooks/useSecretField";
 import { SecretInput } from "@/components/ui/SecretInput";
@@ -23,6 +23,7 @@ export function PasswordPromptModal({
   const { value: password, setValue: setPassword, clear: clearPassword } = useSecretField();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   function handleClose() {
     clearPassword();
@@ -50,13 +51,13 @@ export function PasswordPromptModal({
   }
 
   return (
-    <Modal title={title} onClose={handleClose}>
+    <Modal title={title} onClose={handleClose} initialFocus={passwordRef}>
       <form onSubmit={submit}>
         {description && <p className="text-sm text-muted">{description}</p>}
         <SecretInput
+          ref={passwordRef}
           type="password"
           autoComplete="off"
-          autoFocus
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           aria-label="Wallet password"

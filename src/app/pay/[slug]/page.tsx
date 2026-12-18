@@ -644,8 +644,8 @@ export default function PayPage({
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-white/10 md:grid-cols-2">
-        <div className="flex flex-col justify-between bg-black p-8">
+      <div className="checkout-print-root grid w-full max-w-4xl overflow-hidden rounded-3xl border border-white/10 md:grid-cols-2">
+        <div className="checkout-print-left flex flex-col justify-between bg-black p-8">
           <div className="flex items-center justify-between">
             <Logo />
             {/* Badge is only shown on testnet — on mainnet payers must not see a "Testnet" label. */}
@@ -693,7 +693,7 @@ export default function PayPage({
           the merchant's or payer's OS theme. `data-theme="light"` pins the token
           values from globals.css so every colour below resolves to the light palette.
         */}
-        <div data-theme="light" className="bg-background p-8 text-foreground">
+        <div data-theme="light" className="checkout-print-right bg-background p-8 text-foreground">
           {step === "loading" && (
             <div className="flex h-full items-center justify-center py-12">
               <OctoSpinner size={40} />
@@ -1026,7 +1026,7 @@ export default function PayPage({
               role="status"
               className="flex h-full flex-col items-center justify-center text-center"
             >
-              <p className="text-3xl">
+              <p className="text-3xl print:hidden">
                 <span aria-hidden="true">✅</span>
                 <span className="sr-only">Success</span>
               </p>
@@ -1061,7 +1061,7 @@ export default function PayPage({
                       </span>
                       <CopyButton
                         value={txRef}
-                        className="shrink-0 text-xs text-muted hover:text-foreground"
+                        className="shrink-0 text-xs text-muted hover:text-foreground print:hidden"
                       />
                     </span>
                   </div>
@@ -1071,21 +1071,36 @@ export default function PayPage({
                     href={explorerTxUrl(txRef) ?? undefined}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-3 inline-block text-xs font-medium text-foreground underline hover:no-underline"
+                    className="mt-3 inline-block text-xs font-medium text-foreground underline hover:no-underline print:hidden"
                   >
                     View on Stellar Expert ↗
                   </a>
+                )}
+                {/* Full transaction hash printed so the payer can look it up. */}
+                {txRef && (
+                  <p className="mt-2 hidden font-mono text-[10px] text-foreground print:block">
+                    {txRef}
+                  </p>
                 )}
               </div>
 
               {returnUrl && (
                 <a
                   href={returnUrl}
-                  className="mt-4 w-full rounded-lg bg-foreground py-2.5 text-center text-sm font-medium text-background transition-opacity hover:opacity-90"
+                  className="mt-4 w-full rounded-lg bg-foreground py-2.5 text-center text-sm font-medium text-background transition-opacity hover:opacity-90 print:hidden"
                 >
                   Return to merchant
                 </a>
               )}
+
+              {/* Print button — hidden when printing itself. */}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="mt-3 w-full rounded-lg border border-border py-2 text-sm font-medium text-foreground transition-colors hover:border-foreground print:hidden"
+              >
+                Print receipt
+              </button>
             </div>
           )}
         </div>

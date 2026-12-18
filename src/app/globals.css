@@ -558,3 +558,24 @@ body {
     animation: none !important;
   }
 }
+
+/* Print stylesheet for the checkout receipt. Only the receipt panel renders; everything else
+ * is hidden via Tailwind's print:hidden utility classes on the page. Forces a white background
+ * and black text so the receipt is readable on any printer. */
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  /* Collapse the two-column checkout layout so only the receipt fills one page. */
+  .checkout-print-root {
+    display: block !important;
+  }
+  .checkout-print-left {
+    display: none !important;
+  }
+  .checkout-print-right {
+    border: none !important;
+    padding: 0 !important;
+  }
+}

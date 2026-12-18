@@ -2,12 +2,13 @@
 
 import { errorMessage } from "@/lib/api";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Modal } from "@/components/dashboard/Modal";
+import { Modal, ConfirmModal } from "@/components/dashboard/Modal";
 import { ActionButton } from "@/components/dashboard/WalletUI";
 import { ALLOWED_IMAGE_HINT, ALLOWED_IMAGE_TYPES, uploadImage, validateImage } from "@/lib/uploads";
 import { validateRedirectUrl } from "@/lib/redirectUrl";
 import { asAuthToken, asWalletId } from "@/lib/brands";
 import { usdAmountToStroops, createPaymentLink, type PaymentLink } from "@/lib/payment-links";
+import { useLeaveGuard } from "@/lib/useLeaveGuard";
 
 export function CreatePaymentLinkForm({
   walletId,
@@ -33,6 +34,14 @@ export function CreatePaymentLinkForm({
   useEffect(() => () => uploadAbortRef.current?.abort(), []);
   const [error, setError] = useState<string | null>(null);
   const formId = useId();
+
+  // Warn before discarding when any field has been touched.
+  const isDirty = !!(name || description || amount || redirectUrl || imageFile);
+  const leaveGuard = useLeaveGuard(isDirty);
+
+  function handleClose() {
+    leaveGuard.guard(onClose);
+  }
 
   // Only checks the picked file. Nothing is uploaded until the link is created.
   async function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -90,7 +99,19 @@ export function CreatePaymentLinkForm({
   }
 
   return (
-    <Modal title="Create payment link" onClose={onClose}>
+    <>
+      {leaveGuard.pending && (
+        <ConfirmModal
+          title="Discard changes?"
+          message="You have unsaved changes. If you leave now they will be lost."
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          destructive
+          onConfirm={leaveGuard.confirmLeave}
+          onClose={leaveGuard.cancelLeave}
+        />
+      )}
+      <Modal title="Create payment link" onClose={handleClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor={`${formId}-image`} className="text-sm font-medium text-foreground">
@@ -179,7 +200,7 @@ export function CreatePaymentLinkForm({
         <div className="flex justify-end gap-3">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="rounded-lg border border-border bg-surface-raised px-4 py-2 text-sm text-foreground transition-colors hover:border-burgundy/50"
           >
             Cancel
@@ -201,5 +222,6 @@ export function CreatePaymentLinkForm({
         </div>
       </form>
     </Modal>
+    </>
   );
 }

@@ -3,12 +3,14 @@
 import { errorMessage } from "@/lib/api";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ActionButton } from "@/components/dashboard/WalletUI";
+import { ConfirmModal } from "@/components/dashboard/Modal";
 import { asAuthToken, asWalletId } from "@/lib/brands";
 import { formatStroops } from "@/lib/amount";
 import { isTrustedImageUrl } from "@/lib/isTrustedImageUrl";
 import type { PaymentLink } from "@/lib/payment-links";
 import { updatePaymentLink, validateRedirectUrl } from "@/lib/paymentLinkEditApi";
 import { ALLOWED_IMAGE_TYPES, uploadImage, validateImage } from "@/lib/uploads";
+import { useLeaveGuard } from "@/lib/useLeaveGuard";
 
 const inputCls =
   "mt-1 w-full rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm text-foreground outline-none focus:border-burgundy/50";
@@ -38,6 +40,19 @@ export function EditPaymentLinkForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const formId = useId();
+
+  // Track whether the form has been modified from the saved state.
+  const isDirty =
+    name !== link.name ||
+    description !== (link.description ?? "") ||
+    redirectUrl !== (link.redirect_url ?? "") ||
+    imageUrl !== link.image_url ||
+    imageFile !== null;
+  const leaveGuard = useLeaveGuard(isDirty);
+
+  function handleCancel() {
+    leaveGuard.guard(onCancel);
+  }
 
   // Only checks the picked file. It uploads when the form is saved.
   async function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -88,7 +103,19 @@ export function EditPaymentLinkForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <>
+      {leaveGuard.pending && (
+        <ConfirmModal
+          title="Discard changes?"
+          message="You have unsaved changes. If you leave now they will be lost."
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          destructive
+          onConfirm={leaveGuard.confirmLeave}
+          onClose={leaveGuard.cancelLeave}
+        />
+      )}
+      <form onSubmit={handleSubmit} className="space-y-4">
       <div>
         <label htmlFor={`${formId}-image`} className="text-sm font-medium text-foreground">Image (optional)</label>
         <div className="mt-1 flex items-center gap-3">
@@ -169,7 +196,7 @@ export function EditPaymentLinkForm({
       <div className="flex justify-end gap-3">
         <button
           type="button"
-          onClick={onCancel}
+          onClick={handleCancel}
           className="rounded-lg border border-border bg-surface-raised px-4 py-2 text-sm text-foreground transition-colors hover:border-burgundy/50"
         >
           Cancel
@@ -191,5 +218,6 @@ export function EditPaymentLinkForm({
         />
       </div>
     </form>
+    </>
   );
 }
