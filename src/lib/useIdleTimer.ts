@@ -174,6 +174,8 @@ export function useIdleTimer({
       } else {
         setState("active");
         warnTimer.current = setTimeout(() => {
+          // Sync the countdown on entry so the first rendered value (and the 60s announcement) is accurate.
+          setRemainingMs(Math.max(0, deadlineRef.current - Date.now()));
           setState("warning");
           onWarnRef.current();
           // Tick roughly once per second while warning is visible.
@@ -202,12 +204,8 @@ export function useIdleTimer({
         setRemainingMs(0);
         onIdleRef.current();
       } else if (elapsed >= timeoutMs - warnBeforeMs) {
-        clearTimers();
-        setState("warning");
-        onWarnRef.current();
-        countdownTimer.current = setInterval(() => {
-          setRemainingMs(Math.max(0, deadlineRef.current - Date.now()));
-        }, 1000);
+        // Re-arm every timer, including the idle one, so a resumed tab still signs out at the deadline.
+        schedule();
       }
     }
 

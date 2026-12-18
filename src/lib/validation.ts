@@ -6,7 +6,8 @@
  * regex elsewhere.
  */
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// `\p{C}` rejects invisible control/format characters (zero-width, bidi overrides) used to spoof lookalike addresses.
+const EMAIL_PATTERN = /^[^\s@\p{C}]+@[^\s@\p{C}]+\.[^\s@\p{C}]+$/u;
 
 /**
  * Trim surrounding whitespace from an email address.
