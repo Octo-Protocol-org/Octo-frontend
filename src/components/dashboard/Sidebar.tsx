@@ -5,7 +5,14 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { displayName, type User } from "@/lib/auth";
-import { GasPumpIcon } from "./icons";
+import {
+  AuditIcon,
+  GasPumpIcon,
+  HomeIcon,
+  RecoveryIcon,
+  SettingsIcon,
+  TerminalIcon,
+} from "./icons";
 
 const NAV: {
   label: string;
@@ -13,7 +20,7 @@ const NAV: {
   icon: React.ReactNode;
   soon?: boolean;
 }[] = [
-  { label: "Home", href: "/dashboard", icon: "⌂" },
+  { label: "Home", href: "/dashboard", icon: <HomeIcon /> },
   {
     label: "Gas Sponsorship",
     href: "/dashboard/sponsorship",
@@ -22,12 +29,12 @@ const NAV: {
   {
     label: "Asset Recovery",
     href: "/dashboard/recovery",
-    icon: "↺",
+    icon: <RecoveryIcon />,
     soon: true,
   },
-  { label: "Developers", href: "/dashboard/developers", icon: "›_", soon: true },
-  { label: "Audit Logs", href: "/dashboard/audit", icon: "▤" },
-  { label: "Settings", href: "/dashboard/settings", icon: "⚙" },
+  { label: "Developers", href: "/dashboard/developers", icon: <TerminalIcon />, soon: true },
+  { label: "Audit Logs", href: "/dashboard/audit", icon: <AuditIcon /> },
+  { label: "Settings", href: "/dashboard/settings", icon: <SettingsIcon /> },
 ];
 
 export function Sidebar({

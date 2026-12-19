@@ -5,7 +5,18 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { network } from "@/lib/network";
-import { GasPumpIcon } from "./icons";
+import {
+  AddressIcon,
+  ClockIcon,
+  DollarIcon,
+  GasPumpIcon,
+  HomeIcon,
+  LinkIcon,
+  OverviewIcon,
+  ShieldIcon,
+  TerminalIcon,
+  WebhookIcon,
+} from "./icons";
 
 export function WalletSidebar({
   walletId,
@@ -22,20 +33,20 @@ export function WalletSidebar({
   const base = `/dashboard/wallets/${walletId}`;
 
   const NAV = [
-    { label: "Overview", href: base, icon: "▦" },
-    { label: "Assets", href: `${base}/assets`, icon: "$" },
-    { label: "Transactions", href: `${base}/transactions`, icon: "◷" },
-    { label: "Addresses", href: `${base}/addresses`, icon: "▢" },
-    { label: "Payment Links", href: `${base}/payment-links`, icon: "⎘" },
-    { label: "Webhooks", href: `${base}/webhooks`, icon: "⇄" },
-    { label: "Withdrawal allowlist", href: `${base}/whitelist`, icon: "⚇" },
+    { label: "Overview", href: base, icon: <OverviewIcon /> },
+    { label: "Assets", href: `${base}/assets`, icon: <DollarIcon /> },
+    { label: "Transactions", href: `${base}/transactions`, icon: <ClockIcon /> },
+    { label: "Addresses", href: `${base}/addresses`, icon: <AddressIcon /> },
+    { label: "Payment Links", href: `${base}/payment-links`, icon: <LinkIcon /> },
+    { label: "Webhooks", href: `${base}/webhooks`, icon: <WebhookIcon /> },
+    { label: "Withdrawal allowlist", href: `${base}/whitelist`, icon: <ShieldIcon /> },
     {
       label: "Sponsorship",
       href: `${base}/sponsorship`,
       icon: <GasPumpIcon />,
     },
-    { label: "Gas tank", href: `${base}/gas-tank`, icon: "⛽" },
-    { label: "Developers", href: `${base}/api`, icon: "›_" },
+    { label: "Gas tank", href: `${base}/gas-tank`, icon: <GasPumpIcon /> },
+    { label: "Developers", href: `${base}/api`, icon: <TerminalIcon /> },
   ];
 
   return (
@@ -90,7 +101,7 @@ export function WalletSidebar({
             className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted transition-colors hover:bg-hover hover:text-foreground"
             onClick={onClose}
           >
-            <span className="w-4 text-center opacity-80">⌂</span> My Wallets
+            <span className="w-4 text-center opacity-80"><HomeIcon /></span> My Wallets
           </Link>
           {NAV.map((item) => {
             const active =
