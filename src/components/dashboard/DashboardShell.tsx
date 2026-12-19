@@ -1,6 +1,7 @@
 "use client";
 
 import { Sidebar } from "./Sidebar";
+import { MobileMenu } from "./MobileMenu";
 import { Parallax } from "@/components/Parallax";
 import { DashboardBackground } from "./DashboardBackground";
 import { IdleLock } from "./IdleLock";
@@ -49,16 +50,12 @@ export function DashboardShell({
       <div className="relative z-10 flex flex-1">
         <Sidebar user={user} blockNavigation={blockNavigation} className="hidden lg:flex" />
         {menuOpen && (
-          <>
-            <div
-              aria-hidden="true"
-              className="fixed inset-0 z-20 bg-black/40 lg:hidden"
-              onClick={() => setMenuOpen(false)}
-            />
-            <div className="fixed inset-y-0 left-0 z-30 lg:hidden">
-              <Sidebar user={user} blockNavigation={blockNavigation} className="h-full" />
-            </div>
-          </>
+          <MobileMenu
+            id="mobile-menu"
+            user={user}
+            blockNavigation={blockNavigation}
+            onClose={() => setMenuOpen(false)}
+          />
         )}
 
         <div className="flex flex-1 flex-col">
@@ -70,6 +67,7 @@ export function DashboardShell({
                 onClick={() => setMenuOpen(true)}
                 aria-label="Open menu"
                 aria-expanded={menuOpen}
+                aria-controls="mobile-menu"
                 className="rounded-md p-2 text-muted hover:bg-hover hover:text-foreground lg:hidden"
               >
                 <span aria-hidden="true">☰</span>

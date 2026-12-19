@@ -63,6 +63,7 @@ export function DocsSidebar() {
                 <li key={l.href}>
                   <Link
                     href={l.href}
+                    aria-current={active ? "page" : undefined}
                     className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition-colors ${
                       active
                         ? "bg-burgundy/25 text-foreground"
