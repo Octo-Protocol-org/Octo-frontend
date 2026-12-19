@@ -55,6 +55,11 @@ export default function ApiOverview() {
         </li>
       </ul>
 
+      <p>
+        See the full <Link href="/docs/api/errors">error-code reference</Link>{" "}
+        and <Link href="/docs/api/rate-limits">rate limits &amp; retries</Link>.
+      </p>
+
       <h2>Webhooks</h2>
       <p>
         Register webhook endpoints with{" "}
