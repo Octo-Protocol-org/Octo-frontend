@@ -93,6 +93,7 @@ export function Sidebar({
             <Link
               key={item.label}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               onNavigate={(e) => {
                 if (blockNavigation?.(item.href)) e.preventDefault();
               }}
