@@ -49,9 +49,7 @@ export function IdleLock({ onLogout }: { onLogout: () => void }) {
       {isWarning && (
         <div
           className="relative z-10 flex items-center justify-center gap-4 bg-amber-500/20 py-2 text-center text-xs text-amber-300"
-          role="alertdialog"
-          aria-live="polite"
-          aria-atomic="true"
+          role="alert"
           aria-label="Inactivity warning"
         >
           <span>
