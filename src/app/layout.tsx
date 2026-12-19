@@ -26,6 +26,20 @@ export const metadata: Metadata = {
   title: "Octo — Stellar-native wallet infrastructure for fintechs",
   description:
     "Octo is Wallet-as-a-Service for stablecoins on Stellar: master wallets, dedicated deposit addresses, real-time deposits, and withdrawals — all from one API.",
+  openGraph: {
+    title: "Octo — Stellar-native wallet infrastructure for fintechs",
+    description: "Wallet-as-a-Service for stablecoins on Stellar.",
+    siteName: "Octo",
+    type: "website",
+  },
+  twitter: { card: "summary_large_image" },
+};
+
+export const viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6fafb" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0506" },
+  ],
 };
 
 export default function RootLayout({
