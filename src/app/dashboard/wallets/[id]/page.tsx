@@ -40,6 +40,7 @@ import { Skeleton, TableRowSkeleton } from "@/components/Skeleton";
 
 import { WalletPageShell } from "@/components/dashboard/WalletPageShell";
 import { ConfirmPhraseModal } from "@/components/wallets/ConfirmPhraseModal";
+import { NewTabHint } from "@/components/common/NewTabHint";
 export default function WalletOverview({
   params,
 }: {
@@ -421,7 +422,7 @@ export default function WalletOverview({
                                 className="text-burgundy-bright underline decoration-burgundy-bright/40 underline-offset-2 transition-colors hover:decoration-burgundy-bright"
                               >
                                 {`${t.stellar_tx_hash.slice(0, 8)}…`}
-                              </a>
+                              <NewTabHint /></a>
                             ) : (
                               "—"
                             )}

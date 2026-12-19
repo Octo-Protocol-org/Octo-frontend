@@ -22,6 +22,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 // Dynamic render so the strict nonce CSP (src/proxy.ts) applies — matches the other
 // /dashboard/wallets/:id/* pages, which all read wallet-scoped data.
 import { WalletPageShell } from "@/components/dashboard/WalletPageShell";
+import { NewTabHint } from "@/components/common/NewTabHint";
 export const dynamic = "force-dynamic";
 
 export default function TransactionsPage({
@@ -375,7 +376,7 @@ function TransactionDetail({
             className="block text-center text-xs text-burgundy-bright underline decoration-burgundy-bright/40 underline-offset-2 transition-colors hover:decoration-burgundy-bright"
           >
             View on Stellar Explorer ↗
-          </a>
+          <NewTabHint /></a>
         )}
 
         <p className="text-center text-[11px] text-muted">

@@ -11,6 +11,7 @@ import { formatStroops, sumStroops } from "@/lib/amount";
 import { explorerTxUrl } from "@/lib/network";
 import { CopyButton } from "@/components/CopyButton";
 import { RelativeTime } from "@/components/RelativeTime";
+import { NewTabHint } from "@/components/common/NewTabHint";
 
 const STATUS_BADGE: Record<string, string> = {
   confirmed: "bg-success-bg text-success",
@@ -185,7 +186,7 @@ function HashCell({ hash }: { hash: string | null }) {
         className="font-mono text-xs text-foreground hover:underline"
       >
         {`${hash.slice(0, 6)}…${hash.slice(-6)}`}
-      </a>
+      <NewTabHint /></a>
       {/* Always copies the full hash, not the truncated display value. */}
       <CopyButton value={hash} label="Copy full hash" />
     </span>
