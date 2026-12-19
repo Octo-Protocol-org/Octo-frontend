@@ -39,6 +39,7 @@ const SECTIONS: { title: string; links: DocLink[] }[] = [
       { label: "Webhooks", href: "/docs/webhooks" },
       { label: "Gas sponsorship", href: "/docs/gas-sponsorship" },
       { label: "Security", href: "/docs/security" },
+      { label: "Changelog", href: "/docs/changelog" },
     ],
   },
 ];
