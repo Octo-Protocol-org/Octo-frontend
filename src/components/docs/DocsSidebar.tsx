@@ -30,6 +30,7 @@ const SECTIONS: { title: string; links: DocLink[] }[] = [
       { label: "Addresses", href: "/docs/api/addresses" },
       { label: "Balances & Transactions", href: "/docs/api/reads" },
       { label: "Withdrawals", href: "/docs/api/withdrawals" },
+      { label: "Error codes", href: "/docs/api/errors" },
       { label: "Rate limits & retries", href: "/docs/api/rate-limits" },
       { label: "Payment Links (Checkout)", href: "/docs/checkout" },
     ],
