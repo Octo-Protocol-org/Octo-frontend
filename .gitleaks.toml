@@ -13,6 +13,9 @@ description = "Allowlist for documented fake test values"
 paths = [
   # Documentation examples that intentionally contain fake values
   '''docs/.*\.md$''',
+  # Public BIP-39/SEP-0005 test vectors and their deterministic encrypted backups; the
+  # mnemonics are published spec vectors, never real wallet material (see the generator script).
+  '''src/lib/sdk/vectors/wallet-core\.fixture\.json$''',
 ]
 
 regexes = [
