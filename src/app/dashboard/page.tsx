@@ -12,6 +12,7 @@ import {
 } from "@/lib/sponsorship";
 import { formatStroops } from "@/lib/amount";
 import { asAuthToken, asWalletId } from "@/lib/brands";
+import { formatDate } from "@/lib/format";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Pagination } from "@/components/dashboard/Pagination";
 import { PageSpinner } from "@/components/OctoSpinner";
@@ -92,12 +93,7 @@ export default function DashboardHome() {
             </h2>
             <p className="mt-1 text-sm text-muted">
               It&apos;s{" "}
-              {new Date().toLocaleDateString("en-US", {
-                weekday: "long",
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              })}
+              {formatDate(new Date())}
               {" "}
               {!user.username && (
                 <Link

@@ -44,3 +44,39 @@ export function shortenTxHash(hash: string): string {
   if (trimmed.length <= 12) return trimmed;
   return `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}`;
 }
+
+const dateFormatter = new Intl.DateTimeFormat("en-US", {
+  weekday: "long",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
+const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  timeZoneName: "short",
+});
+
+const numberFormatter = new Intl.NumberFormat("en-US");
+
+export function formatDate(date: Date | string | number): string {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return "—";
+  return dateFormatter.format(d);
+}
+
+export function formatDateTime(date: Date | string | number): string {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return "—";
+  return dateTimeFormatter.format(d);
+}
+
+export function formatNumber(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  return numberFormatter.format(value);
+}

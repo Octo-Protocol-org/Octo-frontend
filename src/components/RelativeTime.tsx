@@ -41,6 +41,16 @@ const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
 
 const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
+const fullDateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  timeZoneName: "short",
+});
+
 /** Localized relative label ("5 minutes ago", "in 1 hour") for `date` measured from `now`. */
 export function formatRelativeTime(date: Date, now: number = Date.now()): string {
   const diffSec = Math.round((date.getTime() - now) / 1000);
@@ -61,15 +71,7 @@ export function RelativeTime({
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return <span className={className}>—</span>;
 
-  const full = d.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    timeZoneName: "short",
-  });
+  const full = fullDateTimeFormatter.format(d);
 
   return (
     <time dateTime={d.toISOString()} title={full} className={className} suppressHydrationWarning>
