@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { displayName, type User } from "@/lib/auth";
+import { formatDate } from "@/lib/format";
 import { GasPumpIcon } from "./icons";
 
 const NAV: {
@@ -50,14 +51,7 @@ export function Sidebar({
         <p className="mt-5 text-sm font-medium text-foreground">
           {user ? displayName(user) : "Account"}
         </p>
-        <p className="text-xs text-muted">
-          {new Date().toLocaleDateString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-          })}
-        </p>
+        <p className="text-xs text-muted">{formatDate(new Date())}</p>
       </div>
 
       <nav className="mt-6 flex-1 space-y-1">
