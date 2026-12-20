@@ -1,6 +1,7 @@
 export const metadata = { title: "Security — Octo" };
 
 import { Prose, Callout } from "@/components/docs/DocsUI";
+import { NewTabHint } from "@/components/common/NewTabHint";
 
 export default function Security() {
   return (
@@ -91,7 +92,7 @@ export default function Security() {
             rel="noopener noreferrer"
           >
             GitHub private vulnerability reporting
-          </a>
+          <NewTabHint /></a>
         </li>
         <li>
           Email:{" "}
@@ -106,7 +107,7 @@ export default function Security() {
             rel="noopener noreferrer"
           >
             /.well-known/security.txt
-          </a>{" "}
+          <NewTabHint /></a>{" "}
           (RFC 9116)
         </li>
       </ul>
@@ -118,7 +119,7 @@ export default function Security() {
           rel="noopener noreferrer"
         >
           SECURITY.md
-        </a>{" "}
+        <NewTabHint /></a>{" "}
         at the root of the repository.
       </p>
     </Prose>

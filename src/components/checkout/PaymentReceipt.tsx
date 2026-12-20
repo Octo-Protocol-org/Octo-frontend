@@ -1,6 +1,7 @@
 "use client";
 
 import { CopyButton } from "@/components/CopyButton";
+import { NewTabHint } from "@/components/common/NewTabHint";
 import { formatStroops } from "@/lib/amount";
 import { explorerTxUrl, network } from "@/lib/network";
 
@@ -101,6 +102,7 @@ export function PaymentReceipt({
           className="mt-3 inline-block text-xs font-medium text-foreground underline hover:no-underline print:hidden"
         >
           View on Stellar Expert ↗
+          <NewTabHint />
         </a>
       )}
     </div>

@@ -1,3 +1,5 @@
+import { NewTabHint } from "@/components/common/NewTabHint";
+
 /** Tells the payer who receives the name and email they enter on checkout. */
 export function PayerPrivacyNotice({
   merchantName,
@@ -15,7 +17,7 @@ export function PayerPrivacyNotice({
         rel="noopener noreferrer"
         className="underline hover:no-underline"
       >
-        Privacy Policy
+        Privacy Policy<NewTabHint />
       </a>
     );
   }
@@ -29,7 +31,7 @@ export function PayerPrivacyNotice({
         rel="noopener noreferrer"
         className="underline hover:no-underline"
       >
-        Privacy Policy
+        Privacy Policy<NewTabHint />
       </a>
       .
     </p>

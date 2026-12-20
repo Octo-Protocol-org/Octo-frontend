@@ -3,6 +3,7 @@
 import { explorerTxUrl } from "@/lib/network";
 import { friendlyResultMessage } from "@/lib/stellar/resultCodes";
 import type { SubmitResult } from "@/lib/sdk";
+import { NewTabHint } from "@/components/common/NewTabHint";
 
 interface WithdrawResultProps {
   result: SubmitResult;
@@ -37,7 +38,7 @@ export function WithdrawResult({ result, onDone }: WithdrawResultProps) {
           className="mt-2 block break-all font-mono text-xs text-burgundy-bright underline decoration-burgundy-bright/40 underline-offset-2 transition-colors hover:decoration-burgundy-bright"
         >
           {result.stellar_tx_hash}
-        </a>
+        <NewTabHint /></a>
       )}
       <button
         onClick={onDone}

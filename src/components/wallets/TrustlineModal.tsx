@@ -21,6 +21,7 @@ import { friendlyResultMessage } from "@/lib/stellar/resultCodes";
 import { errorMessage } from "@/lib/api";
 import { usdcForNetwork, type Balance } from "@/lib/wallets";
 import { DEFAULT_BASE_FEE_STROOPS } from "@/lib/stellar/reserve";
+import { NewTabHint } from "@/components/common/NewTabHint";
 
 export function TrustlineModal({
   token,
@@ -146,7 +147,7 @@ export function TrustlineModal({
               className="mt-2 block break-all font-mono text-xs text-burgundy-bright underline decoration-burgundy-bright/40 underline-offset-2 transition-colors hover:decoration-burgundy-bright"
             >
               {result.hash}
-            </a>
+            <NewTabHint /></a>
           )}
           <button
             onClick={handleDone}
@@ -182,7 +183,7 @@ export function TrustlineModal({
           className="inline-block text-burgundy-bright underline"
         >
           View issuer on Stellar Expert
-        </a>
+        <NewTabHint /></a>
       </div>
 
       {hasTrustline ? (

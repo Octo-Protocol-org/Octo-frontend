@@ -29,6 +29,7 @@ import { ApiError, errorMessage } from "@/lib/api";
 import { isTrustedImageUrl } from "@/lib/isTrustedImageUrl";
 import { validateRedirectUrl } from "@/lib/redirectUrl";
 import { formatCountdownMs } from "@/lib/format";
+import { NewTabHint } from "@/components/common/NewTabHint";
 
 type Step = "loading" | "not-found" | "closed" | "error" | "form" | "pay" | "confirmed";
 
@@ -1006,7 +1007,7 @@ export default function PayPage({
                       className="font-medium text-foreground underline hover:no-underline"
                     >
                       View on Stellar Expert ↗
-                    </a>
+                    <NewTabHint /></a>
                   </p>
                 )}
               </div>
