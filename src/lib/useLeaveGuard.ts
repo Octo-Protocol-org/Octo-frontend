@@ -96,11 +96,19 @@ export function useLeaveGuard(active: boolean) {
 
   const cancelLeave = useCallback(() => setPending(null), []);
 
+  /** Leaves without asking, e.g. once the changes have been saved. */
+  const leaveNow = useCallback((leave: () => void) => {
+    bypass.current = true;
+    setPending(null);
+    leave();
+  }, []);
+
   return {
     guard,
     blockNavigation,
     pending: pending !== null,
     confirmLeave,
     cancelLeave,
+    leaveNow,
   };
 }

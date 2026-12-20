@@ -14,6 +14,9 @@ type WalletPageShellProps = {
   walletName: string;
   section: string;
   children: React.ReactNode;
+  /** Optional leave guard hooks (see useLeaveGuard) for pages holding unsaved changes. */
+  blockNavigation?: (href: string) => boolean;
+  guardLeave?: (leave: () => void) => void;
 };
 
 /** Shared chrome for every wallet page: test banner, navigation, breadcrumbs, and logout. */
@@ -22,6 +25,8 @@ export function WalletPageShell({
   walletName,
   section,
   children,
+  blockNavigation,
+  guardLeave,
 }: WalletPageShellProps) {
   const { logout } = useAuth();
   const { notFound, error, loading } = useWallet(walletId);
@@ -83,6 +88,7 @@ export function WalletPageShell({
           walletName={walletName}
           isOpen={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
+          blockNavigation={blockNavigation}
         />
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex items-center justify-between border-b border-border px-4 py-4 sm:px-8">
@@ -111,12 +117,21 @@ export function WalletPageShell({
               </button>
 
               <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm text-muted">
-                <Link href="/dashboard" className="shrink-0 hover:text-foreground">
+                <Link
+                  href="/dashboard"
+                  onNavigate={(e) => {
+                    if (blockNavigation?.("/dashboard")) e.preventDefault();
+                  }}
+                  className="shrink-0 hover:text-foreground"
+                >
                   My Wallets
                 </Link>
                 <span aria-hidden="true">›</span>
                 <Link
                   href={`/dashboard/wallets/${walletId}`}
+                  onNavigate={(e) => {
+                    if (blockNavigation?.(`/dashboard/wallets/${walletId}`)) e.preventDefault();
+                  }}
                   className="max-w-[10rem] truncate hover:text-foreground sm:max-w-xs"
                 >
                   {walletName}
@@ -131,7 +146,7 @@ export function WalletPageShell({
             </div>
             <button
               type="button"
-              onClick={logout}
+              onClick={() => (guardLeave ? guardLeave(logout) : logout())}
               aria-label="Log out"
               title="Log out"
               className="ml-4 shrink-0 rounded-md px-2 py-1 text-lg leading-none text-muted transition-colors hover:bg-hover hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy-bright"

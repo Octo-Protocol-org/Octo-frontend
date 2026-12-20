@@ -12,11 +12,14 @@ export function WalletSidebar({
   walletName,
   isOpen,
   onClose,
+  blockNavigation,
 }: {
   walletId: string;
   walletName: string;
   isOpen?: boolean;
   onClose?: () => void;
+  /** Returns true when navigation to `href` should be held (e.g. unsaved changes). */
+  blockNavigation?: (href: string) => boolean;
 }) {
   const pathname = usePathname();
   const base = `/dashboard/wallets/${walletId}`;
@@ -89,6 +92,9 @@ export function WalletSidebar({
             href="/dashboard"
             className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted transition-colors hover:bg-hover hover:text-foreground"
             onClick={onClose}
+            onNavigate={(e) => {
+              if (blockNavigation?.("/dashboard")) e.preventDefault();
+            }}
           >
             <span className="w-4 text-center opacity-80">⌂</span> My Wallets
           </Link>
@@ -100,6 +106,9 @@ export function WalletSidebar({
                 key={item.label}
                 href={item.href}
                 onClick={onClose}
+                onNavigate={(e) => {
+                  if (blockNavigation?.(item.href)) e.preventDefault();
+                }}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
                   active
                     ? "bg-burgundy/25 text-foreground"

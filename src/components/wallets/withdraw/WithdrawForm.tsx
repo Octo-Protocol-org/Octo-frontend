@@ -7,7 +7,7 @@ import { AddressInput, SecretInput } from "@/components/ui/SecretInput";
 import { TX_TIMEOUT_SECONDS, getFeeStroops } from "@/lib/sdk";
 import { DEFAULT_BASE_FEE_STROOPS, reserveIsExact } from "@/lib/stellar/reserve";
 import type { SigningInfo } from "@/lib/sdk";
-import type { Balance } from "@/lib/wallets";
+import type { Balance, WhitelistedAddress } from "@/lib/wallets";
 import type { WithdrawAsset } from "./WithdrawModal";
 
 interface WithdrawFormProps {
@@ -32,6 +32,8 @@ interface WithdrawFormProps {
   walletId: string;
   walletAddress?: string;
   allowlistBlocked: boolean;
+  /** Allowlisted destinations to pick from; empty when the allowlist is off or unavailable. */
+  allowlistEntries: WhitelistedAddress[];
   trustlines: Balance[];
   resigning: boolean;
   submitting: boolean;
@@ -62,6 +64,7 @@ export function WithdrawForm({
   walletId,
   walletAddress,
   allowlistBlocked,
+  allowlistEntries,
   trustlines,
   resigning,
   submitting,
@@ -69,6 +72,7 @@ export function WithdrawForm({
   onSubmit,
 }: WithdrawFormProps) {
   const destinationId = useId();
+  const pickerId = useId();
   const amountId = useId();
   const memoId = useId();
   const passwordId = useId();
@@ -126,6 +130,30 @@ export function WithdrawForm({
       </div>
 
       <div>
+        {/* Picker from the allowlist (#899); manual entry below still works and is still checked. */}
+        {allowlistEntries.length > 0 && (
+          <div className="mb-3">
+            <label htmlFor={pickerId} className="text-xs text-muted">
+              Allowlisted destination
+            </label>
+            <select
+              id={pickerId}
+              value={allowlistEntries.some((e) => e.address === destination) ? destination : ""}
+              onChange={(e) => {
+                if (e.target.value) onDestination(e.target.value);
+              }}
+              className="mt-1 w-full rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm text-foreground focus:border-burgundy-bright focus:outline-none"
+            >
+              <option value="">Choose a saved address…</option>
+              {allowlistEntries.map((e) => (
+                <option key={e.id} value={e.address}>
+                  {e.label ? `${e.label} — ` : ""}
+                  {`${e.address.slice(0, 6)}…${e.address.slice(-6)}`}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <label htmlFor={destinationId} className="text-xs text-muted">
           Destination address
         </label>

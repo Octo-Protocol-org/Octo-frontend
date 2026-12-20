@@ -569,3 +569,56 @@ describe('proxy cache-control policy', () => {
     });
   }
 });
+describe('proxy nonce-based style-src Report-Only trial (#903)', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    process.env = { ...ORIGINAL_ENV };
+    delete process.env.CSP_REPORT_ENDPOINT;
+    delete process.env.CSP_STYLE_NONCE_REPORT_ONLY;
+    delete process.env.VERCEL_ENV;
+    delete (process.env as Record<string, string | undefined>).NODE_ENV;
+  });
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+  });
+
+  const reportOnly = (res: Response) => res.headers.get('content-security-policy-report-only');
+
+  it('sends no Report-Only header when the flag is off', async () => {
+    const res = await proxy(makeRequest('https://octo.example.com/dashboard'));
+    expect(reportOnly(res)).toBeNull();
+  });
+
+  it.each(['1', 'true', ' TRUE '])('sends a nonce style-src Report-Only policy on strict routes when the flag is %j', async (flag) => {
+    process.env.CSP_STYLE_NONCE_REPORT_ONLY = flag;
+    const res = await proxy(makeRequest('https://octo.example.com/pay/abc'));
+    const policy = reportOnly(res) ?? '';
+    const nonce = getNonceHeader(res);
+    expect(nonce).toBeTruthy();
+    expect(getDirective(policy, 'style-src')).toBe(`style-src 'self' 'nonce-${nonce}'`);
+    // The enforced policy is unchanged during the trial.
+    expect(getDirective(getCsp(res), 'style-src')).toBe("style-src 'self' 'unsafe-inline'");
+  });
+
+  it('includes reporting directives when an endpoint is configured', async () => {
+    process.env.CSP_STYLE_NONCE_REPORT_ONLY = '1';
+    process.env.CSP_REPORT_ENDPOINT = 'https://reports.example.com/csp';
+    const res = await proxy(makeRequest('https://octo.example.com/login'));
+    const policy = reportOnly(res) ?? '';
+    expect(getDirective(policy, 'report-uri')).toBe('report-uri https://reports.example.com/csp');
+    expect(getDirective(policy, 'report-to')).toBe('report-to csp-endpoint');
+  });
+
+  it('ignores unrecognised flag values', async () => {
+    process.env.CSP_STYLE_NONCE_REPORT_ONLY = 'yes';
+    const res = await proxy(makeRequest('https://octo.example.com/dashboard'));
+    expect(reportOnly(res)).toBeNull();
+  });
+
+  it('leaves static routes untouched', async () => {
+    process.env.CSP_STYLE_NONCE_REPORT_ONLY = '1';
+    const res = await proxy(makeRequest('https://octo.example.com/docs'));
+    expect(reportOnly(res)).toBeNull();
+  });
+});
