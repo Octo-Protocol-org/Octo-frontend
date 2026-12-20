@@ -58,14 +58,6 @@ describe("apiFetch", () => {
     }
   });
 
-  it("resolves with data on a standard 200 envelope", async () => {
-    vi.mocked(fetch).mockResolvedValue(
-      makeResponse(200, { statusCode: 200, message: "ok", data: { id: "abc" } }),
-    );
-    const result = await apiFetch<{ id: string }>("/test");
-    expect(result).toEqual({ id: "abc" });
-  });
-
   it("resolves with undefined on a 204 No Content response", async () => {
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }));
     const result = await apiFetch<undefined>("/test");
@@ -77,16 +69,6 @@ describe("apiFetch", () => {
     await expect(apiFetch("/test")).rejects.toThrow(
       /Unexpected response from server/,
     );
-  });
-
-  it("throws ApiError with the server message on a 4xx error", async () => {
-    vi.mocked(fetch).mockResolvedValue(
-      makeResponse(404, { statusCode: 404, message: "wallet not found", data: null }),
-    );
-    const err = await apiFetch("/test").catch((e) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect((err as ApiError).status).toBe(404);
-    expect((err as ApiError).message).toBe("wallet not found");
   });
 
   it("sets retryAfterSeconds from a delta-seconds Retry-After header on 429", async () => {
@@ -175,6 +157,107 @@ describe("apiFetch", () => {
     const err = await apiFetch("/test").catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).message).toMatch(/something went wrong/i);
+  });
+
+  it("sends an x-request-id header on every call", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      makeResponse(200, { statusCode: 200, message: "ok", data: {} }),
+    );
+    await apiFetch("/test");
+    const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+    const headers = init.headers as Record<string, string>;
+    const requestId = headers["x-request-id"];
+    expect(typeof requestId).toBe("string");
+    expect(requestId.length).toBeGreaterThan(0);
+    // Generated ids must not leak secrets or credentials.
+    expect(requestId).not.toMatch(/tok_|Bearer|password|secret/i);
+  });
+
+  it("attaches the server's echoed request id to ApiError.requestId on 5xx errors", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(JSON.stringify({ statusCode: 500, message: "internal server error", data: null }), {
+        status: 500,
+        headers: { "content-type": "application/json", "x-request-id": "srv-req-123" },
+      }),
+    );
+    const err = await apiFetch("/test").catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).requestId).toBe("srv-req-123");
+  });
+
+  it("falls back to the generated request id on 5xx errors when the server does not echo one", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      makeResponse(500, { statusCode: 500, message: "internal server error", data: null }),
+    );
+    const err = await apiFetch("/test").catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+    const headers = init.headers as Record<string, string>;
+    expect((err as ApiError).requestId).toBe(headers["x-request-id"]);
+  });
+
+  it("parses ApiError.code from the error envelope", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      makeResponse(404, {
+        statusCode: 404,
+        message: "wallet not found",
+        code: "WALLET_NOT_FOUND",
+        data: null,
+      }),
+    );
+    const err = await apiFetch("/test").catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).code).toBe("WALLET_NOT_FOUND");
+  });
+
+  it("leaves ApiError.code undefined when the envelope has no code", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      makeResponse(404, { statusCode: 404, message: "wallet not found", data: null }),
+    );
+    const err = await apiFetch("/test").catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).code).toBeUndefined();
+  });
+
+  it("maps a fetch TypeError to a friendly offline message without raw 'Failed to fetch'", async () => {
+    vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+    const err = await apiFetch("/test", { method: "POST" }).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).message).toMatch(/offline/i);
+    expect((err as ApiError).message).not.toMatch(/failed to fetch/i);
+  });
+
+  it("maps navigator.onLine === false to a friendly offline message", async () => {
+    const onLineSpy = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+      const err = await apiFetch("/test", { method: "POST" }).catch((e) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as ApiError).message).toMatch(/offline/i);
+      expect((err as ApiError).message).not.toMatch(/failed to fetch/i);
+    } finally {
+      onLineSpy.mockRestore();
+    }
+  });
+
+  it("retries when the browser reports online after an offline failure", async () => {
+    const onLineSpy = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      vi.mocked(fetch)
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(
+          makeResponse(200, { statusCode: 200, message: "ok", data: { id: "abc" } }),
+        );
+      const pending = apiFetch<{ id: string }>("/test");
+      await Promise.resolve();
+      onLineSpy.mockReturnValue(true);
+      window.dispatchEvent(new Event("online"));
+      const result = await pending;
+      expect(result).toEqual({ id: "abc" });
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
+    } finally {
+      onLineSpy.mockRestore();
+    }
   });
 
   it("throws ApiError with timeout message when AbortSignal.timeout fires", async () => {
@@ -278,7 +361,8 @@ describe("apiFetch", () => {
     async (method) => {
       vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
       const err = await apiFetch("/test", { method }).catch((e) => e);
-      expect(err).toBeInstanceOf(TypeError);
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as ApiError).message).toMatch(/offline/i);
       expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
     },
   );

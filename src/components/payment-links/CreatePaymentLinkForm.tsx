@@ -4,7 +4,8 @@ import { errorMessage } from "@/lib/api";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Modal } from "@/components/dashboard/Modal";
 import { ActionButton } from "@/components/dashboard/WalletUI";
-import { ALLOWED_IMAGE_HINT, ALLOWED_IMAGE_TYPES, uploadImage, validateImage } from "@/lib/uploads";
+import { ALLOWED_IMAGE_HINT, ALLOWED_IMAGE_TYPES, validateImage } from "@/lib/uploads";
+import { useImageUpload } from "@/lib/useImageUpload";
 import { validateRedirectUrl } from "@/lib/redirectUrl";
 import { asAuthToken, asWalletId } from "@/lib/brands";
 import { usdAmountToStroops, createPaymentLink, type PaymentLink } from "@/lib/payment-links";
@@ -16,6 +17,7 @@ export function CreatePaymentLinkForm({
   setCreating,
   onClose,
   onCreated,
+  onDirtyChange,
 }: {
   walletId: string;
   token: string | null;
@@ -23,6 +25,8 @@ export function CreatePaymentLinkForm({
   setCreating: (v: boolean) => void;
   onClose: () => void;
   onCreated: (link: PaymentLink) => void;
+  /** Reports whether the form holds input that closing it would discard. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -33,6 +37,10 @@ export function CreatePaymentLinkForm({
   useEffect(() => () => uploadAbortRef.current?.abort(), []);
   const [error, setError] = useState<string | null>(null);
   const formId = useId();
+  const upload = useImageUpload(token);
+
+  const dirty = Boolean(name.trim() || description.trim() || amount.trim() || redirectUrl.trim() || imageFile);
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
   // Only checks the picked file. Nothing is uploaded until the link is created.
   async function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -71,7 +79,7 @@ export function CreatePaymentLinkForm({
       }
       uploadAbortRef.current = new AbortController();
       const uploadedImageUrl = imageFile
-        ? await uploadImage(token, imageFile, { signal: uploadAbortRef.current.signal })
+        ? await upload(imageFile, uploadAbortRef.current.signal)
         : undefined;
       const link = await createPaymentLink(asAuthToken(token), asWalletId(walletId), {
         name: name.trim(),

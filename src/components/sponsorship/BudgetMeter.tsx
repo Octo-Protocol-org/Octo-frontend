@@ -19,8 +19,13 @@ export function BudgetMeter({ spentTodayStroops, dailyBudgetStroops, className }
   const budgetBig = dailyBudgetStroops != null ? sumStroops([dailyBudgetStroops]) : null;
 
   const hasBudget = budgetBig != null && budgetBig > BigInt(0);
+  // Compare and scale in bigint: Number(spent)/Number(budget) silently rounds once either
+  // stroop value passes 2^53 and the meter can under-report an exhausted budget.
+  const SCALE = BigInt(10_000);
   const ratio = hasBudget
-    ? Math.min(1, Math.max(0, Number(spentBig) / Number(budgetBig)))
+    ? spentBig >= budgetBig!
+      ? 1
+      : Number((spentBig * SCALE) / budgetBig!) / 10_000
     : 0;
   const remainingBig = hasBudget
     ? (budgetBig! > spentBig ? budgetBig! - spentBig : BigInt(0))

@@ -8,6 +8,8 @@ import { getPaymentLink, type PaymentLink } from "@/lib/payment-links";
 import { asAuthToken, asWalletId } from "@/lib/brands";
 import { Panel } from "@/components/dashboard/WalletUI";
 import { PageSpinner } from "@/components/OctoSpinner";
+import { ConfirmModal } from "@/components/dashboard/Modal";
+import { useLeaveGuard } from "@/lib/useLeaveGuard";
 import { EditPaymentLinkForm } from "@/components/payment-links/EditPaymentLinkForm";
 
 // Dynamic render so the strict nonce CSP (src/proxy.ts) applies, like the other wallet pages.
@@ -26,6 +28,9 @@ export default function EditPaymentLinkPage({
   const [link, setLink] = useState<PaymentLink | null>(null);
   const [error, setError] = useState<string | null>(null);
   const listHref = `/dashboard/wallets/${id}/payment-links`;
+  // Unsaved edits prompt before any navigation away (#900).
+  const [dirty, setDirty] = useState(false);
+  const leave = useLeaveGuard(dirty);
 
   useEffect(() => {
     if (!token) return;
@@ -42,6 +47,8 @@ export default function EditPaymentLinkPage({
       walletId={id}
       walletName={wallet?.label ?? "Master wallet"}
       section="Edit payment link"
+      blockNavigation={leave.blockNavigation}
+      guardLeave={leave.guard}
     >
 
             <div className="mx-auto w-full max-w-xl space-y-6">
@@ -57,14 +64,26 @@ export default function EditPaymentLinkPage({
                     link={link}
                     token={token}
                     walletId={id}
-                    onSaved={() => router.push(listHref)}
-                    onCancel={() => router.push(listHref)}
+                    onSaved={() => leave.leaveNow(() => router.replace(listHref))}
+                    onCancel={() => leave.guard(() => router.push(listHref))}
+                    onDirtyChange={setDirty}
                   />
                 </Panel>
               )}
             </div>
 
     </WalletPageShell>
+    {leave.pending && (
+      <ConfirmModal
+        title="Discard unsaved changes?"
+        message="Your edits to this payment link haven't been saved."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        destructive
+        onConfirm={leave.confirmLeave}
+        onClose={leave.cancelLeave}
+      />
+    )}
   </>
   );
 }

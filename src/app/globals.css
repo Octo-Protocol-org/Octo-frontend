@@ -313,6 +313,13 @@ body {
     0 20px 60px var(--glass-shadow);
 }
 
+/* Global keyboard focus indicator. Uses the burgundy accent in both themes (>= 3:1 vs surfaces). */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  /* !important so it also wins over per-component outline-none utilities. */
+  outline: 2px solid var(--color-burgundy-bright, #c0405a) !important;
+  outline-offset: 2px;
+}
+
 /* Neutral glass button (secondary / outline actions). */
 .glass-btn {
   position: relative;
@@ -556,5 +563,16 @@ body {
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation: none !important;
+  }
+}
+
+/* Printed checkout receipt (#902): one page, no overlays the page itself doesn't render. */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  body > canvas,
+  [data-sonner-toaster] {
+    display: none !important;
   }
 }

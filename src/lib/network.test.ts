@@ -1,5 +1,12 @@
-import { describe, it, expect } from "vitest";
-import { explorerAccountUrl, explorerTxUrl, network, usdcForNetwork } from "./network";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import {
+  explorerAccountUrl,
+  explorerTxUrl,
+  isOfflineError,
+  network,
+  onOnline,
+  usdcForNetwork,
+} from "./network";
 
 const MAINNET_PASSPHRASE = "Public Global Stellar Network ; September 2015";
 const TESTNET_PASSPHRASE = "Test SDF Network ; September 2015";
@@ -45,5 +52,58 @@ describe("explorer URL helpers", () => {
 
   it("returns null for an address with a bad checksum", () => {
     expect(explorerAccountUrl(`${USDC_ISSUER_TESTNET.slice(0, -1)}B`)).toBeNull();
+  });
+});
+
+describe("isOfflineError", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("detects a fetch TypeError as offline", () => {
+    expect(isOfflineError(new TypeError("Failed to fetch"))).toBe(true);
+    expect(isOfflineError(new TypeError("NetworkError when attempting to fetch resource."))).toBe(true);
+  });
+
+  it("detects DNS resolution failures as offline", () => {
+    expect(isOfflineError(new TypeError("fetch failed: getaddrinfo ENOTFOUND horizon.stellar.org"))).toBe(true);
+    expect(isOfflineError(new Error("getaddrinfo EAI_AGAIN horizon.stellar.org"))).toBe(true);
+  });
+
+  it("treats any error as offline when navigator.onLine is false", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    expect(isOfflineError(new Error("something else"))).toBe(true);
+  });
+
+  it("returns false for unrelated errors while online", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    expect(isOfflineError(new Error("horizon returned 400"))).toBe(false);
+    expect(isOfflineError("not an error")).toBe(false);
+  });
+});
+
+describe("onOnline", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("invokes the callback when the browser reports online and returns an unsubscribe", () => {
+    const listeners: Array<() => void> = [];
+    const addSpy = vi
+      .spyOn(window, "addEventListener")
+      .mockImplementation((type, listener) => {
+        if (type === "online") listeners.push(listener as () => void);
+      });
+    const removeSpy = vi.spyOn(window, "removeEventListener").mockImplementation(() => {});
+
+    const callback = vi.fn();
+    const unsubscribe = onOnline(callback);
+
+    expect(addSpy).toHaveBeenCalledWith("online", expect.any(Function));
+    listeners.forEach((listener) => listener());
+    expect(callback).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    expect(removeSpy).toHaveBeenCalledWith("online", expect.any(Function));
   });
 });
