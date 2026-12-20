@@ -2,7 +2,7 @@
 
 import { errorMessage } from "@/lib/api";
 import { paymentLinkUrl } from "@/lib/format";
-import { use, useCallback, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import { useCursorPagination } from "@/lib/useCursorPagination";
 import { useAuth } from "@/lib/useAuth";
 import { useWallet } from "@/lib/useWallet";
@@ -11,8 +11,11 @@ import { PaymentLinkDetail } from "@/components/payment-links/PaymentLinkDetail"
 import { CreatePaymentLinkForm } from "@/components/payment-links/CreatePaymentLinkForm";
 import {
   listPaymentLinksPage,
+  matchesStatusFilter,
   setPaymentLinkActive,
+  PAYMENT_LINK_SEARCH_MAX,
   type PaymentLink,
+  type PaymentLinkStatusFilter,
 } from "@/lib/payment-links";
 import { asAuthToken, asWalletId } from "@/lib/brands";
 import { formatStroops, sumStroops } from "@/lib/amount";
@@ -22,6 +25,15 @@ import { Pagination } from "@/components/dashboard/Pagination";
 import { PageSpinner } from "@/components/OctoSpinner";
 import { usePolling } from "@/lib/usePolling";
 import { useLeaveGuard } from "@/lib/useLeaveGuard";
+
+/** Wait this long after the last keystroke before searching. */
+const SEARCH_DEBOUNCE_MS = 300;
+
+const STATUS_OPTIONS: { value: PaymentLinkStatusFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
 
 // Dynamic render so the strict nonce CSP (src/proxy.ts) applies — matches the other
 // /dashboard/wallets/:id/* pages, which all read wallet-scoped data.
@@ -50,6 +62,16 @@ export default function PaymentLinksPage({
   const [selected, setSelected] = useState<PaymentLink | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [deactivating, setDeactivating] = useState<PaymentLink | null>(null);
+  const [statusFilter, setStatusFilter] = useState<PaymentLinkStatusFilter>("all");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const filtered = statusFilter !== "all" || search !== "";
+
+  // Debounce typing so each keystroke doesn't fire a request.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   const {
     rows: links,
@@ -64,8 +86,10 @@ export default function PaymentLinksPage({
     next,
     prev,
   } = useCursorPagination(
-    (before) => listPaymentLinksPage(asAuthToken(token ?? ""), asWalletId(id), { before }),
-    [id, token],
+    // Filters go with every page request, and changing one restarts from page 1.
+    (before) =>
+      listPaymentLinksPage(asAuthToken(token ?? ""), asWalletId(id), { before, status: statusFilter, search }),
+    [id, token, statusFilter, search],
     "Could not load payment links.",
     Boolean(token),
   );
@@ -89,7 +113,10 @@ export default function PaymentLinksPage({
     if (!token) return;
     try {
       const updated = await setPaymentLinkActive(asAuthToken(token), asWalletId(id), link.id, !link.active);
-      setLinks((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+      // A link that no longer matches the status filter leaves the filtered list.
+      setLinks((prev) =>
+        prev.flatMap((l) => (l.id !== updated.id ? [l] : matchesStatusFilter(updated, statusFilter) ? [updated] : [])),
+      );
     } catch (e) {
       setActionError(errorMessage(e, "Could not update the link."));
     }
@@ -147,6 +174,47 @@ export default function PaymentLinksPage({
                 />
               </div>
 
+              <div role="search" className="flex flex-wrap items-end gap-3">
+                <div className="min-w-48 flex-1">
+                  <label htmlFor="payment-link-search" className="text-xs text-muted">Search by name</label>
+                  <input
+                    id="payment-link-search"
+                    type="search"
+                    value={searchInput}
+                    maxLength={PAYMENT_LINK_SEARCH_MAX}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="e.g. Consulting"
+                    className="mt-1 w-full rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm text-foreground outline-none focus:border-burgundy/50"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="payment-link-status" className="text-xs text-muted">Status</label>
+                  <select
+                    id="payment-link-status"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as PaymentLinkStatusFilter)}
+                    className="mt-1 block rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm text-foreground outline-none focus:border-burgundy/50"
+                  >
+                    {STATUS_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
+                </div>
+                {filtered && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchInput("");
+                      setSearch("");
+                      setStatusFilter("all");
+                    }}
+                    className="py-2 text-xs text-muted hover:text-foreground"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+
               {error && (
                 <p className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">
                   {error}
@@ -155,7 +223,11 @@ export default function PaymentLinksPage({
 
               <Panel title={`${links.length} payment link${links.length === 1 ? "" : "s"}`}>
                 {links.length === 0 ? (
-                  <Empty>No payment links yet. Create one to start accepting USDC.</Empty>
+                  <Empty>
+                    {filtered
+                      ? "No payment links match these filters."
+                      : "No payment links yet. Create one to start accepting USDC."}
+                  </Empty>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -218,7 +290,8 @@ export default function PaymentLinksPage({
           onClose={() => leave.guard(closeCreate)}
           onDirtyChange={setCreateDirty}
           onCreated={(link) => {
-            setLinks((prev) => [link, ...prev]);
+            // Only shown in place when it fits the current filters; search matching is the backend's.
+            if (!search && matchesStatusFilter(link, statusFilter)) setLinks((prev) => [link, ...prev]);
             closeCreate();
             setCreated(link);
           }}
@@ -248,6 +321,7 @@ export default function PaymentLinksPage({
               label="Payment link"
               value={paymentLinkUrl(created)}
               qr
+              qrName={created.slug}
             />
           </div>
         </Modal>

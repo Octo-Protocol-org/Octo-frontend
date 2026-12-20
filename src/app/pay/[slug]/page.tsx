@@ -11,6 +11,8 @@ import {
   getPaymentStatus,
   usdAmountToStroops,
   isValidEmail,
+  isLinkClosedError,
+  isPastExpiry,
   type PublicPaymentLink,
   type PaymentIntent,
   type PaymentStatus,
@@ -28,7 +30,7 @@ import { isTrustedImageUrl } from "@/lib/isTrustedImageUrl";
 import { validateRedirectUrl } from "@/lib/redirectUrl";
 import { formatCountdownMs } from "@/lib/format";
 
-type Step = "loading" | "not-found" | "error" | "form" | "pay" | "confirmed";
+type Step = "loading" | "not-found" | "closed" | "error" | "form" | "pay" | "confirmed";
 
 /** How long the confirmed page waits before sending the payer back to the merchant. */
 const REDIRECT_DELAY_MS = 2_000;
@@ -61,6 +63,13 @@ function pollDelayMs(elapsedMs: number) {
 // Identifies the payer inputs an intent was created from, so edits force a fresh intent.
 function intentInputsKey(amountUsdcStroops: number, name: string, email: string) {
   return JSON.stringify([amountUsdcStroops, name, email.toLowerCase()]);
+}
+
+/** Shown when the link closes mid-checkout; stays inline so a previous intent remains checkable. */
+const LINK_CLOSED_MESSAGE = "This payment link has expired or reached its payment limit.";
+
+function intentErrorMessage(err: unknown) {
+  return isLinkClosedError(err) ? LINK_CLOSED_MESSAGE : errorMessage(err, "Could not start this payment.");
 }
 
 // Loaded on demand: checkout is the most latency-sensitive page and confetti runs once, after success.
@@ -208,12 +217,13 @@ export default function PayPage({
         if (l.amount_usdc_stroops !== null) {
           setAmount(formatStroops(l.amount_usdc_stroops));
         }
-        finish("form");
+        // The backend refuses intents past expiry; this only spares the payer a doomed form.
+        finish(isPastExpiry(l.expires_at) ? "closed" : "form");
       })
       .catch((err: unknown) => {
         if (!active) return;
-        const gone = err instanceof ApiError && (err.status === 404 || err.status === 410);
-        finish(gone ? "not-found" : "error");
+        if (isLinkClosedError(err)) return finish("closed");
+        finish(err instanceof ApiError && err.status === 404 ? "not-found" : "error");
       });
     return () => {
       active = false;
@@ -484,7 +494,7 @@ export default function PayPage({
       }
       await startNewIntent(amountUsdcStroops, key);
     } catch (err) {
-      setError(errorMessage(err, "Could not start this payment."));
+      setError(intentErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -514,7 +524,7 @@ export default function PayPage({
     try {
       await startNewIntent(amountUsdcStroops, key);
     } catch (err) {
-      setError(errorMessage(err, "Could not start this payment."));
+      setError(intentErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -689,6 +699,17 @@ export default function PayPage({
             </div>
           )}
 
+          {step === "closed" && (
+            <div role="status" className="flex h-full items-center justify-center text-center">
+              <div>
+                <p className="text-lg font-semibold text-foreground">This link is closed</p>
+                <p className="mt-2 text-sm text-muted">
+                  {LINK_CLOSED_MESSAGE} No payment can be made here. Contact the merchant for a new link.
+                </p>
+              </div>
+            </div>
+          )}
+
           {step === "not-found" && (
             <div className="flex h-full items-center justify-center text-center">
               <div>
@@ -703,6 +724,13 @@ export default function PayPage({
           {step === "form" && link && (
             <form onSubmit={handleContinue} className="space-y-5">
               <StepHeader current="Personal Information" />
+
+              {link.expires_at && !Number.isNaN(Date.parse(link.expires_at)) && (
+                <p className="rounded-lg bg-surface-sunken px-3 py-2 text-xs text-muted">
+                  This link accepts payments until{" "}
+                  {new Date(link.expires_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.
+                </p>
+              )}
 
               {link.amount_usdc_stroops === null && (
                 <Field label="Enter Amount" htmlFor="payer-amount">

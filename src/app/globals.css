@@ -57,7 +57,6 @@
   --checkout-warning-bg: var(--warning-bg);
   --checkout-warning-border: var(--warning-border);
   --checkout-warning-text: var(--warning);
-=======
 
   /* Frosted-glass ingredients, shared by every .glass* class below. */
   --glass-fill: rgba(255, 255, 255, 0.05);
@@ -574,5 +573,22 @@ body {
   body > canvas,
   [data-sonner-toaster] {
     display: none !important;
+  }
+}
+
+/* Printing while a `.print-area` is on screen (e.g. the payment-link QR) prints only that block. */
+@media print {
+  body:has(.print-area) * {
+    visibility: hidden;
+  }
+  body:has(.print-area) .print-area,
+  body:has(.print-area) .print-area * {
+    visibility: visible;
+  }
+  body:has(.print-area) .print-area {
+    position: fixed;
+    inset: 0;
+    justify-content: center;
+    background: #fff;
   }
 }

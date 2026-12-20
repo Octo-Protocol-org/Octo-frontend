@@ -6,7 +6,8 @@ import { ActionButton } from "@/components/dashboard/WalletUI";
 import { asAuthToken, asWalletId } from "@/lib/brands";
 import { formatStroops } from "@/lib/amount";
 import { isTrustedImageUrl } from "@/lib/isTrustedImageUrl";
-import type { PaymentLink } from "@/lib/payment-links";
+import { parseExpiry, parseMaxPayments, toDateTimeLocal, type PaymentLink } from "@/lib/payment-links";
+import { LinkLimitsFields } from "./LinkLimitsFields";
 import { updatePaymentLink, validateRedirectUrl } from "@/lib/paymentLinkEditApi";
 import { ALLOWED_IMAGE_TYPES, validateImage } from "@/lib/uploads";
 import { useImageUpload } from "@/lib/useImageUpload";
@@ -34,6 +35,11 @@ export function EditPaymentLinkForm({
   const [name, setName] = useState(link.name);
   const [description, setDescription] = useState(link.description ?? "");
   const [redirectUrl, setRedirectUrl] = useState(link.redirect_url ?? "");
+  // Starting values, so only an edited limit is validated and sent.
+  const initialExpiresAt = toDateTimeLocal(link.expires_at);
+  const initialMaxPayments = link.max_payments != null ? String(link.max_payments) : "";
+  const [expiresAt, setExpiresAt] = useState(initialExpiresAt);
+  const [maxPayments, setMaxPayments] = useState(initialMaxPayments);
   // imageUrl is the stored image; a picked file replaces it only when the form is saved.
   const [imageUrl, setImageUrl] = useState<string | null>(link.image_url);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -77,6 +83,16 @@ export function EditPaymentLinkForm({
       setError(redirectError);
       return;
     }
+    const expiry = expiresAt !== initialExpiresAt ? parseExpiry(expiresAt) : undefined;
+    const limit = maxPayments !== initialMaxPayments ? parseMaxPayments(maxPayments) : undefined;
+    if (expiry && "error" in expiry) {
+      setError(expiry.error);
+      return;
+    }
+    if (limit && "error" in limit) {
+      setError(limit.error);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -90,6 +106,8 @@ export function EditPaymentLinkForm({
           description: description.trim() || undefined,
           imageUrl: nextImageUrl,
           redirectUrl: redirectUrl.trim() || undefined,
+          expiresAt: expiry?.value,
+          maxPayments: limit?.value,
         }),
       );
     } catch (err) {
@@ -172,6 +190,13 @@ export function EditPaymentLinkForm({
           className={inputCls}
         />
       </div>
+      <LinkLimitsFields
+        idPrefix={formId}
+        expiresAt={expiresAt}
+        onExpiresAtChange={setExpiresAt}
+        maxPayments={maxPayments}
+        onMaxPaymentsChange={setMaxPayments}
+      />
 
       {error && (
         <p className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">

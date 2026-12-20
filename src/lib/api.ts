@@ -114,7 +114,6 @@ function retryWhenOnline(run: () => void): void {
   };
   window.addEventListener("online", onOnline, { once: true });
 }
-=======
 
 /**
  * Parse a `Retry-After` header into a positive number of seconds.
