@@ -1,4 +1,4 @@
-import type { WebhookDelivery } from "./api";
+import type { WebhookDelivery } from "./webhooks";
 
 /** Deliveries shown per page in the webhooks dashboard. */
 export const DELIVERIES_PAGE_SIZE = 5;

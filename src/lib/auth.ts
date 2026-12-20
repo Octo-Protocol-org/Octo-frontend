@@ -2,8 +2,12 @@
 
 "use client";
 
-import { apiFetch } from "./api";
+import { apiFetch, ApiError } from "./api";
 import { clearServerLocalBackups } from "./sdk/store";
+import { verify2fa } from "./twoFactor";
+import { logoutCurrentSession } from "./sessions";
+
+export { verify2fa, logoutCurrentSession };
 
 const TOKEN_KEY = "octo_token";
 
@@ -46,16 +50,6 @@ export async function login(
   });
 }
 
-/** Complete a 2FA login challenge: the challenge id is sent as the bearer token. Returns the session token. */
-export async function verify2fa(challengeId: string, code: string): Promise<string> {
-  const result = await apiFetch<{ token: string }>("/v1/auth/2fa/challenge", {
-    method: "POST",
-    token: challengeId,
-    body: JSON.stringify({ code }),
-  });
-  return result.token;
-}
-
 export async function verifyEmail(userId: string, code: string): Promise<AuthResult> {
   return apiFetch<AuthResult>("/v1/auth/verify-email", {
     method: "POST",
@@ -74,37 +68,25 @@ export async function me(token: string): Promise<User> {
   return apiFetch<User>("/v1/auth/me", { token });
 }
 
-/**
- * Revoke the current session on the server so the bearer token stops working immediately.
- * Fire-and-forget friendly: never throws. keepalive defaults to true so the request survives
- * a page unload/redirect. Callers should not await this before clearing local state.
- */
-export async function logoutCurrentSession(
-  token: string,
-  opts: { keepalive?: boolean } = {},
-): Promise<void> {
-  try {
-    await apiFetch<void>("/v1/sessions/current", {
-      method: "DELETE",
-      token,
-      keepalive: opts.keepalive ?? true,
-    });
-  } catch {
-    // Best-effort: sign-out must still complete locally if the server call fails.
-  }
-}
-
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 20;
 export const USERNAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 /** Set the signed-in user's display username (3–20 chars, letters/digits/underscore/hyphen). */
 export async function updateUsername(token: string, username: string): Promise<User> {
-  return apiFetch<User>("/v1/auth/me", {
-    method: "PATCH",
-    token,
-    body: JSON.stringify({ username }),
-  });
+  try {
+    return await apiFetch<User>("/v1/auth/me", {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ username }),
+    });
+  } catch (err) {
+    // Prefer the machine-readable code; fall back to the raw error for unknown servers.
+    if (err instanceof ApiError && err.code === "username_taken") {
+      throw new Error("That username is already taken.");
+    }
+    throw err;
+  }
 }
 
 /** What to show for a user when no full profile page makes sense — falls back to the email

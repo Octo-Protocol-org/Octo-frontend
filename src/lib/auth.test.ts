@@ -51,7 +51,7 @@ describe("#643 logoutCurrentSession()", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const { logoutCurrentSession } = await import("./auth");
+    const { logoutCurrentSession } = await import("./sessions");
     await logoutCurrentSession("tok-abc");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -66,7 +66,7 @@ describe("#643 logoutCurrentSession()", () => {
   it("resolves (does not reject) when the request fails at the network level", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
 
-    const { logoutCurrentSession } = await import("./auth");
+    const { logoutCurrentSession } = await import("./sessions");
     await expect(logoutCurrentSession("tok-abc")).resolves.toBeUndefined();
   });
 
@@ -77,7 +77,7 @@ describe("#643 logoutCurrentSession()", () => {
       json: async () => ({ statusCode: 500, message: "boom", data: null }),
     })));
 
-    const { logoutCurrentSession } = await import("./auth");
+    const { logoutCurrentSession } = await import("./sessions");
     await expect(logoutCurrentSession("tok-abc")).resolves.toBeUndefined();
   });
 });
@@ -137,7 +137,7 @@ describe("#611 verify2fa()", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const { verify2fa } = await import("./auth");
+    const { verify2fa } = await import("./twoFactor");
     const result = await verify2fa("challenge-abc", "123456");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -183,5 +183,64 @@ describe("#286 apiFetch emits session-expired on 401", () => {
     const { apiFetch } = await import("./api");
     await expect(apiFetch("/v1/auth/login", {})).rejects.toThrow();
     expect(events).not.toContain("session-expired");
+  });
+});
+
+// ---------- #829 — ApiError.code ----------
+
+describe("#829 ApiError.code", () => {
+  afterEach(() => {
+    vi.resetModules();
+  });
+
+  it("exposes the machine-readable code from the error envelope", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({
+        statusCode: 403,
+        code: "TWO_FACTOR_REQUIRED",
+        message: "Two-factor authentication is required",
+        data: null,
+      }),
+    }));
+
+    const { apiFetch, ApiError } = await import("./api");
+    const err = await apiFetch("/v1/wallets", { token: "tok" }).catch((e) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(403);
+    expect(err.code).toBe("TWO_FACTOR_REQUIRED");
+  });
+
+  it("leaves code undefined when the envelope omits it", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ statusCode: 400, message: "Bad request", data: null }),
+    }));
+
+    const { apiFetch } = await import("./api");
+    const err = await apiFetch("/v1/wallets", { token: "tok" }).catch((e) => e);
+
+    expect(err.code).toBeUndefined();
+  });
+
+  it("allows callers to branch on code instead of message text", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({
+        statusCode: 403,
+        code: "TWO_FACTOR_REQUIRED",
+        message: "Some future copy that may change",
+        data: null,
+      }),
+    }));
+
+    const { apiFetch } = await import("./api");
+    const err = await apiFetch("/v1/wallets", { token: "tok" }).catch((e) => e);
+
+    expect(err.code === "TWO_FACTOR_REQUIRED").toBe(true);
   });
 });

@@ -2,7 +2,7 @@
 
 "use client";
 
-import { apiFetch, path } from "./api";
+import { apiFetch, ApiError, path } from "./api";
 import { formatStroops } from "./amount";
 import { pageQuery, type PageOpts, type Paginated } from "./pagination";
 
@@ -86,4 +86,15 @@ export function listSponsoredTransactions(
  */
 export function stroopsToXlm(stroops: Stroops | number | bigint): string {
   return `${formatStroops(stroops)} XLM`;
+}
+
+/**
+ * True when the error represents a sponsorship config that does not exist yet.
+ * Prefers the machine-readable `ApiError.code`; falls back to HTTP 404 for
+ * older backends that do not send a code.
+ */
+export function isSponsorshipConfigNotFound(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false;
+  if (err.code) return err.code === "SPONSORSHIP_CONFIG_NOT_FOUND";
+  return err.status === 404;
 }

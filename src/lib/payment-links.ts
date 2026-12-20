@@ -2,7 +2,7 @@
 
 "use client";
 
-import { apiFetch, path } from "./api";
+import { apiFetch, ApiError, path } from "./api";
 import { parseAmount, toApiStroops } from "./amount";
 import type { AuthToken, WalletId, Stroops } from "./brands";
 import { pageQuery, type Paginated, type PageOpts } from "./pagination";
@@ -149,6 +149,11 @@ export function getPublicPaymentLink(slug: string) {
   return apiFetch<PublicPaymentLink>(path`/v1/pay/${slug}`);
 }
 
+/** True when the error is a "payment link not found" response, checked by machine code. */
+export function isPaymentLinkNotFoundError(err: unknown): boolean {
+  return err instanceof ApiError && err.code === "payment_link_not_found";
+}
+
 export type PaymentIntent = {
   payment_id: string;
   deposit_address: string;
@@ -172,6 +177,11 @@ export function createPaymentIntent(
   });
 }
 
+/** True when the error is an invalid/out-of-bounds amount response, checked by machine code. */
+export function isInvalidAmountError(err: unknown): boolean {
+  return err instanceof ApiError && err.code === "invalid_amount";
+}
+
 export type PaymentStatus = {
   /** "pending" | "confirmed" | "expired" | "underpaid" | "overpaid". */
   status: string;
@@ -184,6 +194,14 @@ export type PaymentStatus = {
 
 export function getPaymentStatus(slug: string, paymentId: string) {
   return apiFetch<PaymentStatus>(path`/v1/pay/${slug}/payments/${paymentId}`);
+}
+
+/** True when the error is a payment intent not found/expired response, checked by machine code. */
+export function isPaymentIntentUnavailableError(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    (err.code === "payment_not_found" || err.code === "payment_expired")
+  );
 }
 
 export type PublicSigningInfo = {
@@ -225,6 +243,14 @@ export function submitPublicPayment(
       payment_id: paymentId,
     }),
   });
+}
+
+/** True when the error is a rejected/duplicate transaction submission, checked by machine code. */
+export function isTransactionRejectedError(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    (err.code === "transaction_rejected" || err.code === "transaction_already_submitted")
+  );
 }
 
 /** Parse a decimal USD amount string into integer USDC stroops, or null if invalid. */
