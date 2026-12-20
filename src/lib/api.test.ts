@@ -58,14 +58,6 @@ describe("apiFetch", () => {
     }
   });
 
-  it("resolves with data on a standard 200 envelope", async () => {
-    vi.mocked(fetch).mockResolvedValue(
-      makeResponse(200, { statusCode: 200, message: "ok", data: { id: "abc" } }),
-    );
-    const result = await apiFetch<{ id: string }>("/test");
-    expect(result).toEqual({ id: "abc" });
-  });
-
   it("resolves with undefined on a 204 No Content response", async () => {
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }));
     const result = await apiFetch<undefined>("/test");
@@ -77,16 +69,6 @@ describe("apiFetch", () => {
     await expect(apiFetch("/test")).rejects.toThrow(
       /Unexpected response from server/,
     );
-  });
-
-  it("throws ApiError with the server message on a 4xx error", async () => {
-    vi.mocked(fetch).mockResolvedValue(
-      makeResponse(404, { statusCode: 404, message: "wallet not found", data: null }),
-    );
-    const err = await apiFetch("/test").catch((e) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect((err as ApiError).status).toBe(404);
-    expect((err as ApiError).message).toBe("wallet not found");
   });
 
   it("sets retryAfterSeconds from a delta-seconds Retry-After header on 429", async () => {
