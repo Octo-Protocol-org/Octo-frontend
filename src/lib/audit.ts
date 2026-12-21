@@ -23,5 +23,6 @@ export function listAuditLogsPage(
   if (opts.limit) params.set("limit", String(opts.limit));
   if (opts.before) params.set("before", opts.before);
   const qs = params.toString();
-  return apiFetch<Paginated<AuditLog>>(`/v1/audit-logs${qs ? `?${qs}` : ""}`, { token });
+  // Forward the signal so a cancelled export aborts the in-flight page.
+  return apiFetch<Paginated<AuditLog>>(`/v1/audit-logs${qs ? `?${qs}` : ""}`, { token, signal: opts.signal });
 }
