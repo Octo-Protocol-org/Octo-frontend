@@ -1,0 +1,22 @@
+name: Label PR
+
+# pull_request_target lets fork PRs be labelled; safe because this job never checks out or runs PR code.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    name: label by changed path
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # Rules live in .github/labeler.yml, read from the base branch so a PR cannot rewrite its own rules.
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          sync-labels: false

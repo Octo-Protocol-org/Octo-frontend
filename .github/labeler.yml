@@ -1,0 +1,49 @@
+# Path rules for .github/workflows/labeler.yml; a PR gets every label whose globs match a changed file.
+security:
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/proxy.ts
+          - src/lib/sdk/**
+          - src/lib/auth.ts
+          - src/lib/safeNext.ts
+          - src/lib/redirectUrl.ts
+          - src/lib/csv.ts
+          - next.config.ts
+          - SECURITY.md
+          - .gitleaks.toml
+          - docs/threat-model.md
+          - public/.well-known/security.txt
+
+testing:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.test.ts"
+          - "**/*.test.tsx"
+          - src/test/**
+          - vitest.config.ts
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**
+          - .husky/**
+
+accessibility:
+  - changed-files:
+      - any-glob-to-any-file:
+          - docs/accessibility/**
+          - src/test/axe.ts
+          - src/test/a11y.test.tsx
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - docs/**
+          - "**/*.md"
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - package.json
+          - pnpm-lock.yaml
+          - pnpm-workspace.yaml
