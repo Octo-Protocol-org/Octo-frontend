@@ -1,3 +1,5 @@
+import { buildCsv, downloadCsv, type CsvColumn } from "./csv";
+
 export interface AuditLogRow {
   id: string;
   action: string;
@@ -6,21 +8,25 @@ export interface AuditLogRow {
   details?: string;
 }
 
-export function exportAuditLogsToCsv(rows: AuditLogRow[], filename = 'audit-logs.csv'): void {
-  const headers = ['ID', 'Action', 'Actor', 'Timestamp (ISO)', 'Details'];
-  const lines = rows.map(r => [
-    r.id,
-    r.action,
-    r.actor,
-    new Date(r.timestamp).toISOString(),
-    `"${(r.details || '').replace(/"/g, '""')}"`
-  ].join(','));
+/** Normalise to ISO; an unparseable timestamp is kept verbatim instead of throwing mid-export. */
+function toIsoTimestamp(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toISOString();
+}
 
-  const csvContent = [headers.join(','), ...lines].join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', filename);
-  link.click();
+// Every cell goes through escapeCsvCell, so user-controlled fields cannot inject spreadsheet formulas.
+export const AUDIT_LOG_CSV_COLUMNS: CsvColumn<AuditLogRow>[] = [
+  { header: "ID", value: (r) => r.id },
+  { header: "Action", value: (r) => r.action },
+  { header: "Actor", value: (r) => r.actor },
+  { header: "Timestamp (ISO)", value: (r) => toIsoTimestamp(r.timestamp) },
+  { header: "Details", value: (r) => r.details },
+];
+
+export function buildAuditLogsCsv(rows: AuditLogRow[]): string {
+  return buildCsv(rows, AUDIT_LOG_CSV_COLUMNS);
+}
+
+export function exportAuditLogsToCsv(rows: AuditLogRow[], filename = "audit-logs.csv"): void {
+  downloadCsv(filename, buildAuditLogsCsv(rows));
 }

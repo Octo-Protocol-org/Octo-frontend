@@ -44,6 +44,36 @@ pnpm build
 
 All five must pass before a pull request is merged.
 
+## Git hooks
+
+`pnpm install` installs [husky](https://typicode.github.io/husky/) hooks that
+catch problems before CI does:
+
+- **pre-commit** — runs ESLint (`--max-warnings 0`) on staged JS/TS files only,
+  via [lint-staged](https://github.com/lint-staged/lint-staged).
+- **pre-push** — runs `pnpm typecheck` across the project.
+
+To skip the hooks, pass `--no-verify` (`git commit --no-verify`,
+`git push --no-verify`), or set `HUSKY=0` for a whole shell session
+(`HUSKY=0 git push`). CI still runs every check, so skipping a hook only defers
+the failure.
+
+## Commit messages and releases
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`,
+`fix:`, `perf:`, `refactor:`, `docs:`, `test:`, `ci:`, `chore:`, with `!` or a
+`BREAKING CHANGE:` footer for breaking changes). Releases depend on them:
+
+1. Work merges into `dev` as usual.
+2. When `dev` is merged into `main`, the `Release Please` workflow opens (or
+   updates) a release PR against `main`. It bumps the version and adds
+   `CHANGELOG.md` entries built from the conventional commits.
+3. Merging that release PR tags the release and publishes GitHub release notes.
+4. Merge `main` back into `dev` so the version bump and changelog are not lost.
+
+Pull requests are labelled automatically from the paths they change (see
+`.github/labeler.yml`). Add any other labels by hand.
+
 ## Writing tests
 
 Vitest runs two projects (see `vitest.config.ts`):

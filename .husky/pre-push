@@ -1,0 +1,2 @@
+# Typecheck before code leaves the machine; skip with `git push --no-verify` or HUSKY=0.
+pnpm typecheck

@@ -1,0 +1,2 @@
+# Lint only the staged files; skip with `git commit --no-verify` or HUSKY=0.
+pnpm exec lint-staged
